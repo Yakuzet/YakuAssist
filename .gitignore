@@ -1,0 +1,20 @@
+# Derleme çıktıları
+build/
+.gradle/
+.kotlin/
+*.apk
+*.aab
+
+# Yerel ayarlar ve gizli dosyalar
+local.properties
+*.jks
+*.keystore
+keystore.properties
+.idea/
+*.iml
+.DS_Store
+
+# Modeller (telefonda ayrıca kurulur)
+*.litertlm
+vosk-model-*/
+*.zip

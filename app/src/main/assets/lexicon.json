@@ -1,0 +1,41 @@
+{
+  "_aciklama": "YakuAssist dil ayarları. Telefonda Android/data/com.yaku.assist/files/lexicon.json dosyası varsa bunun üstüne eklenir. Cihaz, komut ve mod adları burada değil, uygulamaların kendisinde tanımlıdır.",
+  "connectors": ["sonra", "ardından", "ardindan", "sonrasında", "ve", "ayrıca", "daha sonra", "bir de"],
+  "fillers": [
+    "lütfen", "da", "de", "bir", "şu", "şunu", "şuna", "bana", "biraz", "hemen", "artık", "daha",
+    "mod", "moda", "modu", "moduna", "modunu", "seviye", "seviyesine", "seviyesini", "seviyeye",
+    "yüzde", "kadar", "olsun", "tane", "kere", "kez", "adım", "benim", "evet", "tamam", "onu", "bunu", "şunu", "onları"
+  ],
+  "verbSynonyms": {
+    "aç": ["yak", "çalıştır"],
+    "kapat": ["söndür", "kes"],
+    "başlat": ["aç", "çalıştır", "oynat"],
+    "azalt": ["kıs", "düşür"],
+    "artır": ["arttır", "yükselt"],
+    "yap": ["ayarla", "getir"],
+    "al": ["geç", "getir"],
+    "sustur": ["kapat"]
+  },
+  "valueSynonyms": {
+    "dim": ["loş", "kısık", "karanlık"],
+    "white": ["beyaz"],
+    "purple": ["mor"],
+    "redish": ["kırmızımsı"]
+  },
+  "replacements": {
+    "karart": "dim yap",
+    "karartsana": "dim yap",
+    "karartır mısın": "dim yap",
+    "karartabilir misin": "dim yap",
+    "tele vizyon": "televizyon",
+    "tele vizyonu": "televizyonu",
+    "net flix": "netflix",
+    "netfliks": "netflix",
+    "netfliksi": "netflixi",
+    "you tube": "youtube",
+    "yutup": "youtube",
+    "yutubu": "youtubeu",
+    "spoti fay": "spotify",
+    "spotifay": "spotify"
+  }
+}
