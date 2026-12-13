@@ -21,4 +21,13 @@ class ShortcutsTest {
         assertNull(Shortcuts.apply("ışığı kapat", list))
         assertNull(Shortcuts.apply("televizyonu aç", list))
     }
+
+    @Test fun similarButDifferentWords() {
+        val mine = listOf(Shortcut("seks modu", "lambayı mor yap"), Shortcut("ışık tam aç", "beyaz mod aç"))
+        assertNull(Shortcuts.apply("seri modu başlat", mine))
+        assertNull(Shortcuts.apply("seri komut modu", mine))
+        assertEquals("lambayı mor yap", Shortcuts.apply("seks modu", mine))
+        assertEquals("lambayı mor yap aç", Shortcuts.apply("seks modunu aç", mine))
+        assertEquals("beyaz mod aç", Shortcuts.apply("ışığı tam aç", mine))
+    }
 }

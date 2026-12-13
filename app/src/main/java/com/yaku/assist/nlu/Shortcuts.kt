@@ -41,7 +41,7 @@ object Shortcuts {
     /** Tetik kelimelerinin sırayla (arada en çok bir başka kelimeyle) geçtiği aralık. */
     private fun find(keys: List<String>, trig: List<String>): IntRange? {
         for (start in keys.indices) {
-            if (!like(keys[start], trig[0])) continue
+            if (!like(keys[start], trig[0], strict = true)) continue
             var i = start; var ok = true
             for (t in trig.drop(1)) {
                 var j = i + 1; var gap = 0
@@ -55,11 +55,12 @@ object Shortcuts {
     }
 
     /** İki kelime aynı kökten mi: ekli hali ("ışığı" ~ "ışık"), küçük yazım farkı ya da ortak kök ("açsana" ~ "açık"). */
-    fun like(a: String, b: String): Boolean {
+    fun like(a: String, b: String, strict: Boolean = false): Boolean {
         if (a == b) return true
         if (Match.word(a, b) >= 0.7 || Match.word(b, a) >= 0.7) return true
         val p = a.commonPrefixWith(b).length
         val short = minOf(a.length, b.length)
+        if (strict) return p >= 3 && p >= short - 1
         return if (short <= 4) p >= 2 && p >= short - 2 else p >= 3 && p >= short - 3
     }
 }

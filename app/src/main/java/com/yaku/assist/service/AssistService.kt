@@ -139,6 +139,7 @@ class AssistService : Service() {
     /** Kullanıcı "durdur" dedi ya da dokundu: dinlemeyi, düşünmeyi ve konuşmayı keser. */
     private fun cancelAll() {
         val phase = AssistState.state.value.phase
+        YakuApp.of(this).assistant.endSeries()
         speaker?.stop()
         val job = work
         if (job != null && job.isActive) {
@@ -151,9 +152,29 @@ class AssistService : Service() {
         }
     }
 
+    private fun seriesListening() {
+        set(Phase.LISTENING, "Seri komut modu: dinliyor…")
+        listener?.listenNow()
+    }
+
     private fun onCommand(text: String) {
-        // Telefonun tanıyıcısı duyamadıysa ya da koptuysa bunu söyle (Vosk'a düşülmez).
+        val assistant = YakuApp.of(this@AssistService).assistant
         val problem = listener?.problem
+        if (text.isBlank() && assistant.series) {
+            AssistState.partial.value = ""
+            if (assistant.seriesActive()) {
+                if (problem != null) Log.d(TAG, "seri komut modu: $problem")
+                seriesListening()
+                return
+            }
+            work = scope.launch {
+                try {
+                    AssistState.say(false, SERIES_TIMEOUT_SPEECH)
+                    speaker?.say(SERIES_TIMEOUT_SPEECH)
+                } finally { work = null; listener?.resumeListening(); waiting() }
+            }
+            return
+        }
         if (text.isBlank() && problem != null) {
             AssistState.partial.value = ""
             work = scope.launch {
@@ -165,11 +186,11 @@ class AssistService : Service() {
             }
             return
         }
-        // Uyandı ama komut gelmedi: sessizce beklemeye dönmek yerine bunu duyulur kıl.
         if (text.isBlank()) {
-            Log.d(TAG, "uyandırmadan sonra komut duyulmadı")
+            val spoke = listener?.spoke == true
+            Log.d(TAG, "uyandırmadan sonra komut duyulmadı${if (spoke) "" else " (hiç konuşulmadı, büyük ihtimalle yanlış uyanma)"}")
             AssistState.partial.value = ""
-            feedback?.failure()
+            if (spoke) feedback?.failure()
             listener?.resumeListening(); waiting()
             return
         }
@@ -181,40 +202,59 @@ class AssistService : Service() {
         AssistState.lastHeard.value = text
         work = scope.launch {
             var followUp = false
+            var series = false
             var interim: kotlinx.coroutines.Job? = null
+            val queue = kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+            val talker = scope.launch { for (s in queue) speaker?.say(s) }
+            var liveId: Long? = null
             try {
-                val assistant = YakuApp.of(this@AssistService).assistant
                 var userShown = false
                 val reply = withTimeoutOrNull(TOTAL_MS) {
-                    assistant.handle(text, prefs.wakeWords) { note ->
+                    assistant.handle(text, prefs.wakeWords, progress = { note ->
                         // Ara cümle: iş sürerken söylenir, iş beklemez.
                         if (!userShown) { userShown = true; AssistState.say(true, assistant.stripWake(text, prefs.wakeWords)) }
                         AssistState.say(false, note)
                         set(Phase.WORKING, note)
                         interim = scope.launch { speaker?.say(note) }
-                    }
+                    }, stream = { sentence ->
+                        if (!userShown) { userShown = true; AssistState.say(true, assistant.stripWake(text, prefs.wakeWords)) }
+                        queue.trySend(sentence)
+                    }, live = { shown ->
+                        if (!userShown) { userShown = true; AssistState.say(true, assistant.stripWake(text, prefs.wakeWords)) }
+                        liveId = AssistState.put(liveId, shown)
+                    })
                 } ?: com.yaku.assist.Reply("Bu çok uzun sürdü, bıraktım. Bir daha dener misin?", true, false, null)
                 interim?.join()
+                queue.close()
+                talker.join()
                 followUp = reply.followUp && !reply.end
+                Log.d(TAG, "komut: \"$text\" → \"${reply.speech ?: ""}\" (${reply.via}${if (reply.ok) "" else ", olmadı"}${if (reply.series) ", seri mod" else ""})")
+                series = followUp && reply.series
                 AssistState.lastReply.value = reply.speech ?: ""
                 if (reply.speech != null && !userShown) AssistState.say(true, assistant.stripWake(text, prefs.wakeWords))
-                reply.speech?.let { AssistState.say(false, it) }
-                if (reply.understood) {
+                reply.speech?.let { s -> if (liveId != null) AssistState.put(liveId, s) else AssistState.say(false, s) }
+                if (reply.understood && !series) {
                     if (reply.ok) feedback?.success() else feedback?.failure()
                 }
-                reply.speech?.let { s ->
+                reply.toSpeak?.takeIf { it.isNotBlank() }?.let { s ->
                     val spoken = speaker?.say(s) ?: false
                     if (!spoken) { if (!reply.understood) feedback?.failure() }
                 }
             } catch (e: CancellationException) {
                 followUp = false
+                series = false
+                assistant.endSeries()
                 interim?.cancel()
+                talker.cancel()
                 AssistState.say(false, "İptal edildi.")
             } catch (e: Exception) {
                 Log.e(TAG, "komut işlenemedi", e)
             } finally {
+                queue.close()
                 work = null
-                if (followUp) {
+                if (series) {
+                    seriesListening()
+                } else if (followUp) {
                     feedback?.wake()
                     set(Phase.LISTENING, "Cevabınızı dinliyor…")
                     listener?.listenNow()
@@ -265,6 +305,7 @@ class AssistService : Service() {
 
     companion object {
         private const val HEARD_SOUND_DELAY_MS = 300L
+        private const val SERIES_TIMEOUT_SPEECH = "Bir süredir komut gelmedi, seri komut modunu kapattım."
         private const val TAG = "YakuAssist"
         private const val CHANNEL = "status"
         private const val NOTIF_ID = 1

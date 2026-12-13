@@ -43,6 +43,8 @@ data class Reply(
     val via: String = "kural",
     /** Kullanıcı konuşmayı bitirdi ("kapan", "işin bitti"): dinleme kapanır, uyandırma kelimesi beklenir. */
     val end: Boolean = false,
+    val series: Boolean = false,
+    val toSpeak: String? = speech,
 )
 
 /** Uygulamaları bulur, komutu ayrıştırır, eylemleri sırayla çalıştırır. */
@@ -63,6 +65,20 @@ class Assistant(private val ctx: Context) {
     private var lastTarget: String? = null
     private var lastTargetAt = 0L
     @Volatile private var progress: (suspend (String) -> Unit)? = null
+    @Volatile private var stream: ((String) -> Unit)? = null
+    @Volatile private var live: ((String) -> Unit)? = null
+    @Volatile var series = false; private set
+    @Volatile private var seriesAt = 0L
+
+    fun seriesActive(): Boolean {
+        if (series && SystemClock.elapsedRealtime() - seriesAt > SERIES_IDLE_MS) series = false
+        return series
+    }
+
+    fun endSeries() { series = false }
+
+    private fun contextTarget(): String? =
+        lastTarget.takeIf { series || SystemClock.elapsedRealtime() - lastTargetAt < CONTEXT_MS }
 
     val lexicon: Lexicon by lazy { loadLexicon() }
 
@@ -103,24 +119,76 @@ class Assistant(private val ctx: Context) {
 
     fun parse(text: String, wakeWords: List<String>): ParseResult? {
         val p = parser ?: return null
-        val ctxTarget = lastTarget.takeIf { SystemClock.elapsedRealtime() - lastTargetAt < CONTEXT_MS }
-        return p.parse(text, wakeWords.map { Tr.fold(it) }, ctxTarget)
+        return p.parse(text, wakeWords.map { Tr.fold(it) }, contextTarget())
     }
 
     /** [progress]: bir iş uzun sürerse ara cümle ("Tamam, şimdi yapıyorum") söyletmek için. */
-    suspend fun handle(raw: String, wakeWords: List<String>, progress: (suspend (String) -> Unit)? = null): Reply {
+    suspend fun handle(
+        raw: String, wakeWords: List<String>,
+        progress: (suspend (String) -> Unit)? = null, stream: ((String) -> Unit)? = null, live: ((String) -> Unit)? = null,
+    ): Reply {
         this.progress = progress
+        this.stream = stream?.takeIf { Prefs(ctx).streamSpeech }
+        this.live = live?.takeIf { this.stream != null }
         if (parser == null) refresh()
-        // Kullanıcının kendi komutları: tetik cümlesi karşılığıyla değiştirilir, sonra her şey her zamanki gibi.
+        com.yaku.assist.nlu.Series.command(stripWake(raw, wakeWords))?.let { on ->
+            brain.dropPending()
+            series = on
+            seriesAt = SystemClock.elapsedRealtime()
+            Log.d(tag, "seri komut modu ${if (on) "açıldı" else "kapandı"}")
+            return if (on) Reply(SERIES_ON_SPEECH, true, true, null, followUp = true, series = true)
+                else Reply(SERIES_OFF_SPEECH, true, true, null, end = true)
+        }
         val text = Shortcuts.apply(raw, Prefs(ctx).shortcuts)?.also { Log.d(tag, "kısayol: \"$raw\" → \"$it\"") } ?: raw
-        val parsed = parse(text, wakeWords) ?: return Reply("Henüz hazır değilim.", false, false, null)
         val spoken = stripWake(text, wakeWords)
-
-        // "Kapan", "işin bitti", "gidebilirsin": tamam deyip dinlemeyi bırak (bekleyen soru da düşer).
         if (com.yaku.assist.nlu.Dismiss.matches(spoken)) {
             brain.dropPending()
-            return Reply("Tamam.", true, true, parsed, end = true)
+            val was = series
+            series = false
+            return Reply(if (was) SERIES_OFF_SPEECH else "Tamam.", true, true, null, end = true)
         }
+        if (!seriesActive()) return understand(text, spoken, wakeWords)
+        seriesAt = SystemClock.elapsedRealtime()
+        val reply = understand(confirmKey(spoken) ?: text, spoken, wakeWords)
+        seriesAt = SystemClock.elapsedRealtime()
+        return when {
+            reply.end -> { series = false; reply }
+            reply.followUp -> reply.copy(series = true)
+            reply.speech == null -> reply.copy(followUp = true, series = true)
+            reply.ok && reply.understood -> reply.copy(speech = "Tamam.", toSpeak = "Tamam.", followUp = true, series = true)
+            else -> reply.copy(followUp = true, series = true)
+        }
+    }
+
+    private fun confirmKey(spoken: String): String? {
+        if (!com.yaku.assist.nlu.Series.isConfirm(spoken)) return null
+        val src = contextTarget()?.substringBefore("|") ?: return null
+        val app = caps.firstOrNull { it.source == src } ?: return null
+        for (c in app.commands) {
+            for (p in c.params.filter { it.type == "enum" }) {
+                val ok = p.values.firstOrNull { it.id == "ok" } ?: continue
+                val verb = c.verbs.firstOrNull() ?: continue
+                val name = ok.names.firstOrNull() ?: continue
+                return "$name $verb"
+            }
+        }
+        return null
+    }
+
+    private fun numeric(cmd: com.yaku.assist.nlu.Command) = cmd.params.any { it.type in setOf("int", "number", "time") }
+
+    private fun repeated(parsed: ParseResult, spoken: String, wakeWords: List<String>): List<com.yaku.assist.nlu.Intent>? {
+        val r = com.yaku.assist.nlu.Repeat.split(spoken) ?: return null
+        val full = parsed.intents.isNotEmpty() && parsed.leftovers.isEmpty()
+        if (!r.marked && full) return null
+        val again = parse(r.rest, wakeWords) ?: return null
+        if (again.intents.isEmpty() || again.leftovers.isNotEmpty() || again.intents.any { numeric(it.command) }) return null
+        Log.d(tag, "tekrar: \"${r.rest}\" × ${r.times}")
+        return again.intents.flatMap { i -> List(r.times) { i } }
+    }
+
+    private suspend fun understand(text: String, spoken: String, wakeWords: List<String>): Reply {
+        val parsed = parse(text, wakeWords) ?: return Reply("Henüz hazır değilim.", false, false, null)
 
         // Asistan az önce soru sorduysa bu cümle onun cevabıdır.
         if (brain.hasPendingQuestion()) {
@@ -128,12 +196,26 @@ class Assistant(private val ctx: Context) {
             if (parsed.intents.singleOrNull()?.command?.id == "assistant.cancel") {
                 brain.dropPending(); return Reply("Tamam.", true, true, parsed)
             }
-            val steps = try { brain.answer(spoken) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { modelFailed(e) }
+            val original = brain.pendingOriginal()
+            if (original != null) {
+                val both = listOf("$original $spoken", "$spoken $original", original).firstNotNullOfOrNull { t ->
+                    parse(t, wakeWords)?.takeIf { it.intents.isNotEmpty() && it.leftovers.isEmpty() }
+                }
+                if (both != null) {
+                    Log.d(tag, "soru cevabı kurallarla çözüldü: \"$original\" + \"$spoken\"")
+                    brain.dropPending()
+                    val list = fixAlarms(both.intents.map { Triple(it.source, it.command, it.params) }, "$original $spoken")
+                    return runIntents(if (both.intents.any { it.command.id.endsWith(".alarm.add") }) fanOutAlarm(list, both) else list, both)
+                }
+            }
+            val steps = try { brain.answer(spoken, stream, live) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { modelFailed(e) }
             return runSteps(steps, parsed)
         }
 
-        // Uyandırma kelimesinden sonra bir şey söylenmediyse sessiz kal.
         if (parsed.heard.isBlank()) return Reply(null, false, false, parsed)
+        repeated(parsed, spoken, wakeWords)?.let { list ->
+            return runIntents(list.map { Triple(it.source, it.command, it.params) }, parsed)
+        }
 
         val alarm = parsed.intents.any { it.command.id.endsWith(".alarm.add") }
         val ruleSure = parsed.intents.isNotEmpty() && parsed.leftovers.isEmpty()
@@ -143,9 +225,9 @@ class Assistant(private val ctx: Context) {
             return runIntents(if (alarm) fanOutAlarm(list, parsed) else list, parsed)
         }
         val steps = try {
-            brain.plan(spoken, caps, lastTargetName(), lastTarget?.takeIf { SystemClock.elapsedRealtime() - lastTargetAt < CONTEXT_MS }?.substringBefore("|")) { chosen ->
+            brain.plan(spoken, caps, lastTargetName(), contextTarget()?.substringBefore("|"), states = { chosen ->
                 chosen.mapNotNull { a -> skills[a.source]?.let { sk -> runCatching { sk.state() }.getOrNull()?.let { a.app to it } } }.toMap()
-            }
+            }, stream = stream, live = live)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Throwable) {
@@ -215,15 +297,23 @@ class Assistant(private val ctx: Context) {
     private suspend fun runIntents(list: List<Triple<String, com.yaku.assist.nlu.Command, Map<String, Any?>>>, parsed: ParseResult) =
         runSteps(list.map { (src, cmd, params) -> Step.Run(src, cmd, params) }, parsed, via = "kural")
 
-    private suspend fun runSteps(steps: List<Step>, parsed: ParseResult, via: String = "model"): Reply {
+    private suspend fun runSteps(raw: List<Step>, parsed: ParseResult, via: String = "model"): Reply {
+        val steps = if (raw.none { it is Step.Run } && raw.any { it is Step.Say && Tools.isFakeClaim(it.text) }) {
+            Log.w(tag, "model bir şey yapmadan yaptım dedi: ${raw.filterIsInstance<Step.Say>().joinToString { it.text }}")
+            listOf(Step.Say(FAKE_SPEECH))
+        } else raw
         val speeches = mutableListOf<String>()
+        val streamed = mutableListOf<String>()
         var allOk = true
         var ran = 0
         var followUp = false
         var announced = false
+        var previous: Step.Run? = null
         for (step in steps) {
             when (step) {
                 is Step.Run -> {
+                    if (previous?.command?.id == step.command.id && previous.params == step.params) delay(REPEAT_GAP_MS)
+                    previous = step
                     if (step.command.id == "assistant.cancel") { speeches.clear(); speeches += "Tamam"; break }
                     ran++
                     val action = skills[step.source]?.action(step.command.id)
@@ -243,7 +333,7 @@ class Assistant(private val ctx: Context) {
                     step.command.target?.let { lastTarget = "${step.source}|$it"; lastTargetAt = SystemClock.elapsedRealtime() }
                 }
                 is Step.Ask -> { speeches += step.question; followUp = true }
-                is Step.Say -> speeches += step.text
+                is Step.Say -> { speeches += step.text; if (step.streamed.isNotBlank()) streamed += step.streamed }
                 is Step.Invalid -> { Log.w(tag, "geçersiz adım: ${step.reason}"); allOk = false }
             }
         }
@@ -251,11 +341,12 @@ class Assistant(private val ctx: Context) {
         // "Şimdi yapıyorum" dendiyse iş bitince "yaptım" de (uygulamanın kendi cümlesi varsa o).
         val done = if (announced && allOk) speeches.filterNot { Tr.fold(it).trim(' ', '.', '!') == "tamam" } else speeches
         val speech = done.joinToString(" ").ifBlank { if (allOk) (if (announced) "Yaptım." else "Tamam.") else "Olmadı." }
-        return Reply(speech, true, allOk, parsed, followUp, via)
+        val rest = streamed.fold(speech) { acc, s -> acc.replaceFirst(s, "") }.trim()
+        return Reply(speech, true, allOk, parsed, followUp, via, toSpeak = if (streamed.isEmpty()) speech else rest.ifBlank { null })
     }
 
     private fun lastTargetName(): String? {
-        val key = lastTarget?.takeIf { SystemClock.elapsedRealtime() - lastTargetAt < CONTEXT_MS } ?: return null
+        val key = contextTarget() ?: return null
         val (src, target) = key.split("|", limit = 2).let { it[0] to it.getOrNull(1) }
         val app = caps.firstOrNull { it.source == src } ?: return null
         return app.targets.firstOrNull { it.id == target }?.names?.firstOrNull()?.let { "$it (${app.app})" } ?: app.app
@@ -272,6 +363,11 @@ class Assistant(private val ctx: Context) {
 
     companion object {
         const val CONTEXT_MS = 90_000L
+        const val SERIES_IDLE_MS = 120_000L
+        const val FAKE_SPEECH = "Bunu yapamadım. Bir daha, biraz farklı söyler misin?"
+        const val REPEAT_GAP_MS = 250L
+        const val SERIES_ON_SPEECH = "Seri komut modu açık. Dinliyorum."
+        const val SERIES_OFF_SPEECH = "Kapatıldı."
         const val SLOW_ACTION_MS = 2_000L
         const val SLOW_SPEECH = "Tamam, şimdi yapıyorum."
         const val STUCK_SPEECH = "Düşünmem çok uzun sürdü, modeli yeniden başlattım ama olmadı. Bir daha söyler misin?"

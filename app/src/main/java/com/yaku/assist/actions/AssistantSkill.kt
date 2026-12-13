@@ -25,6 +25,12 @@ class AssistantSkill(private val ctx: android.content.Context) : Skill {
                 examples = listOf("saat kaç"),
             ),
             Command(
+                id = "assistant.date", target = null,
+                verbs = listOf("ne", "kaç", "kaçı", "söyle"),
+                examples = listOf("bugün günlerden ne", "tarih ne", "bugün ayın kaçı"),
+                description = "Bugünün tarihini ve gününü söyler.",
+            ),
+            Command(
                 id = "assistant.update", target = null,
                 verbs = listOf("güncelle", "güncelleştir", "yenile"),
                 examples = listOf("uygulamaları güncelle", "güncellemeleri kontrol et"),
@@ -39,7 +45,11 @@ class AssistantSkill(private val ctx: android.content.Context) : Skill {
             val t = LocalTime.now()
             ActionResult.ok("Saat %d %s".format(t.hour, if (t.minute == 0) "" else t.minute.toString()).trim())
         },
-        simple("assistant.update", caps.commands[2].examples) {
+        simple("assistant.date", caps.commands[2].examples) {
+            val d = java.time.LocalDate.now()
+            ActionResult.ok("Bugün " + d.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM EEEE", java.util.Locale.forLanguageTag("tr-TR"))) + ".")
+        },
+        simple("assistant.update", caps.commands[3].examples) {
             ActionResult.ok(com.yaku.assist.update.checkAndInstallAll(ctx))
         },
     ).associateBy { it.name }

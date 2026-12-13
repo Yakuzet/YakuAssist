@@ -75,8 +75,15 @@ import com.yaku.assist.update.UpdatesScreen
 import com.yaku.assist.voice.Speaker
 
 class MainActivity : ComponentActivity() {
+    fun applyBars() {
+        val t = android.graphics.Color.TRANSPARENT
+        val style = if (Yaku.palette.light) SystemBarStyle.light(t, t) else SystemBarStyle.dark(t)
+        enableEdgeToEdge(style, style)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge(SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
+        Yaku.palette = Palettes.of(com.yaku.assist.Prefs(this).theme)
+        applyBars()
         super.onCreate(savedInstanceState)
         setContent { YakuTheme { androidx.compose.material3.Surface(color = Yaku.Night, contentColor = Yaku.Text) { Root() } } }
     }
@@ -108,6 +115,17 @@ private fun Root() {
     }
 
     LaunchedEffect(Unit) { runCatching { app.assistant.refresh() } }
+    var setup by remember { mutableStateOf(Setup.needed(ctx)) }
+    if (setup) {
+        Box(Modifier.fillMaxSize().background(Yaku.Night).safeDrawingPadding()) {
+            SetupScreen(
+                speaker, onName = { userName = it },
+                openApps = { setup = false; tab = Tab.UPDATES.ordinal },
+                onFinish = { go -> setup = false; tab = Tab.HOME.ordinal; if (go) start() },
+            )
+        }
+        return
+    }
 
     Column(Modifier.fillMaxSize().background(Yaku.Night).safeDrawingPadding()) {
         AnimatedContent(
@@ -118,7 +136,7 @@ private fun Root() {
                 Tab.HOME -> HomeScreen(speaker, userName, onStart = ::start)
                 Tab.UPDATES -> UpdatesScreen(Modifier.background(Yaku.Night))
                 Tab.SETTINGS -> SettingsScreen(
-                    speaker, onNameChanged = { userName = it }, onEngineChanged = { engineKey++ }, openUpdates = { tab = Tab.UPDATES.ordinal },
+                    speaker, onNameChanged = { userName = it }, onEngineChanged = { engineKey++ }, openUpdates = { tab = Tab.UPDATES.ordinal }, openSetup = { setup = true },
                 )
             }
         }
@@ -150,7 +168,7 @@ private fun TabBar(selected: Int, onSelect: (Int) -> Unit) {
                     Modifier.weight(1f).fillMaxHeight().clickable(remember { MutableInteractionSource() }, indication = null) { onSelect(i) },
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
                 ) {
-                    val color = lerpColor(Yaku.Dim, Color.White, on)
+                    val color = lerpColor(Yaku.Dim, if (Yaku.palette.light) Yaku.Text else Color.White, on)
                     Canvas(Modifier.size(22.dp).graphicsLayer { scaleX = 1f + 0.12f * on; scaleY = 1f + 0.12f * on }) { tabIcon(t, color) }
                     Text(t.label, color = color, fontSize = 11.sp, fontWeight = if (i == selected) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.padding(top = 3.dp))
                 }

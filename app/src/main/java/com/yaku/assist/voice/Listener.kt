@@ -76,6 +76,9 @@ class Listener(
         var session: DeviceRecognizer.Session? = null
         var heardSpeech = false; var audioEnded = false; var lastHeard = ""; var best = ""
         var lastLoud = 0L; var endedAt = 0L
+        var wakeStreak = 0
+        val levels = DoubleArray(LEVEL_CHUNKS)
+        var levelPos = 0
         fun dropSession() { session?.let { device?.finish(it) }; session = null }
         fun beginCommand(pre: ByteArray?) {
             cmd?.reset()
@@ -84,6 +87,7 @@ class Listener(
             session = device?.start()
             if (pre != null) session?.write(pre, pre.size)
             heardSpeech = false; audioEnded = false; lastHeard = ""; best = ""
+            spoke = false
             listening = true
             startedAt = SystemClock.elapsedRealtime()
             lastLoud = startedAt
@@ -109,15 +113,27 @@ class Listener(
 
                 if (!listening) {
                     ring.write(buf, n)
-                    trackNoise(rms(buf, n))
+                    val level = rms(buf, n)
+                    trackNoise(level)
+                    levels[levelPos] = level; levelPos = (levelPos + 1) % levels.size
                     val end = kws.acceptWaveForm(buf, n)
                     val text = if (end) field(kws.result, "text") else field(kws.partialResult, "partial")
                     if (end && text.isNotBlank()) Log.d("YakuAssist", "uyandırma dinleyicisi: \"$text\"")
-                    if (hasWake(text)) {
+                    val woke = hasWake(text)
+                    wakeStreak = if (woke) wakeStreak + 1 else 0
+                    if (woke && (end || wakeStreak >= WAKE_STABLE_CHUNKS)) {
+                        wakeStreak = 0
                         kws.reset()
-                        onWake()
-                        dropSession()
-                        beginCommand(ring.last(PREROLL_BYTES))
+                        val peak = levels.max()
+                        val needed = maxOf(MIN_WAKE_RMS, noise * WAKE_OVER_NOISE)
+                        if (peak < needed) {
+                            Log.d("YakuAssist", "uyandırma yok sayıldı: ses çok kısık (${peak.toInt()} < ${needed.toInt()})")
+                        } else {
+                            Log.d("YakuAssist", "uyandı (ses ${peak.toInt()}, gürültü ${noise.toInt()})")
+                            onWake()
+                            dropSession()
+                            beginCommand(ring.last(PREROLL_BYTES))
+                        }
                     }
                 } else if (device != null) {
                     // Telefonun tanıyıcısı: metin yalnızca ondan gelir, Vosk komut için hiç kullanılmaz.
@@ -127,6 +143,7 @@ class Listener(
                     s?.write(buf, n)
                     val level = rms(buf, n)
                     // Tanıyıcı anlık metni sonradan silebiliyor: duyulan son dolu metin saklanır.
+                    if (!s?.partial.isNullOrBlank()) spoke = true
                     val live = s?.partial?.let { stripWake(Tr.lower(it)) }.orEmpty()
                     if (live.isNotBlank()) best = live
                     val part = best
@@ -143,6 +160,7 @@ class Listener(
                     when {
                         s == null -> { problem = "Telefonun konuşma tanıyıcısı açılamadı."; finished = "" }
                         s.result != null -> {
+                            if (s.result!!.isNotBlank()) spoke = true
                             val heard = stripWake(Tr.lower(s.result!!))
                             when {
                                 heard.isNotBlank() -> finished = heard
@@ -165,7 +183,11 @@ class Listener(
                                 dropSession(); audioEnded = false
                             } else {
                                 Log.w("YakuAssist", "cihaz içi tanıyıcı: ${DeviceRecognizer.describe(e)}")
-                                problem = if (nothing) "Anlayamadım, bir daha söyler misin?" else "Seni duyamadım (${DeviceRecognizer.describe(e)}). Bir daha söyler misin?"
+                                problem = when {
+                                    nothing && !heardSpeech -> null
+                                    nothing -> "Anlayamadım, bir daha söyler misin?"
+                                    else -> "Seni duyamadım (${DeviceRecognizer.describe(e)}). Bir daha söyler misin?"
+                                }
                                 finished = ""
                             }
                         }
@@ -219,6 +241,7 @@ class Listener(
 
     /** Son komutta tanıyıcının sorunu (kullanıcıya söylenir); sorun yoksa null. */
     @Volatile var problem: String? = null; private set
+    @Volatile var spoke: Boolean = false; private set
 
     // Ortam gürültüsü: uyandırma beklenirken ölçülür; konuşma bunun belirgin üstündeki ses düzeyidir.
     private var noise = 300.0
@@ -351,7 +374,11 @@ class Listener(
             "televizyon ışık lamba müzik ses film dizi oyun saat dakika saniye kaç tane biraz fazla çabuk yavaş " +
             "kalem yer yol " +
             "söyle söyledim dedim diyor istiyorum biliyorum bilmiyorum anladım anlamadım tamamdır olur mu"
-        private const val PREROLL_BYTES = RATE * 2 * 7 / 10 // 0,7 sn
+        private const val PREROLL_BYTES = RATE * 2 * 9 / 10
+        private const val WAKE_STABLE_CHUNKS = 3
+        private const val LEVEL_CHUNKS = 15
+        private const val MIN_WAKE_RMS = 250.0
+        private const val WAKE_OVER_NOISE = 3.0
         private const val WAIT_AFTER_WAKE_MS = 6_000L
         private const val MAX_COMMAND_MS = 12_000L
         /** Konuşmadan sonra bu kadar sessizlik olunca cümle bitmiş sayılır. */

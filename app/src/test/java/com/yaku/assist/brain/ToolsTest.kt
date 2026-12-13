@@ -4,6 +4,7 @@ import com.yaku.assist.nlu.CapsJson
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class ToolsTest {
@@ -88,5 +89,14 @@ class ToolsTest {
         assertEquals("07:30", Tools.time("7:30"))
         assertEquals("20:00", Tools.time("20"))
         assertEquals(null, Tools.time("25:00"))
+    }
+
+    @Test fun echo() {
+        assertTrue(Tools.isEcho("dünyanın yaşı kaç", "yaş dünya"))
+        assertTrue(Tools.isEcho("merhaba nasılsın", "nasıl olmak"))
+        assertTrue(Tools.isEcho("merhaba nasılsın", "Merhaba nasılsın"))
+        assertFalse(Tools.isEcho("dünyanın yaşı kaç", "Dünya yaklaşık 4,5 milyar yaşında."))
+        assertFalse(Tools.isEcho("merhaba nasılsın", "İyiyim, teşekkür ederim. Sen nasılsın?"))
+        assertFalse(Tools.isEcho("bana bir şaka yap", "Anlayamadım."))
     }
 }

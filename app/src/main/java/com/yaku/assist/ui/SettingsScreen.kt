@@ -43,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -94,7 +95,7 @@ private fun Toggle(label: String, on: Boolean, set: (Boolean) -> Unit) {
 
 /** Ayarlar sekmesi. [onNameChanged] ana ekrandaki selamı anında günceller; [openUpdates] Uygulamalar sekmesine geçer. */
 @Composable
-fun SettingsScreen(speaker: Speaker, onNameChanged: (String) -> Unit, onEngineChanged: () -> Unit, openUpdates: () -> Unit, modifier: Modifier = Modifier) {
+fun SettingsScreen(speaker: Speaker, onNameChanged: (String) -> Unit, onEngineChanged: () -> Unit, openUpdates: () -> Unit, openSetup: () -> Unit = {}, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     val app = YakuApp.of(ctx)
     val prefs = remember { Prefs(ctx) }
@@ -110,6 +111,35 @@ fun SettingsScreen(speaker: Speaker, onNameChanged: (String) -> Unit, onEngineCh
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Text("Ayarlar", fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = Yaku.Text)
+
+        Panel("Görünüm", "Uygulamanın renkleri.") {
+            var themeMenu by remember { mutableStateOf(false) }
+            Box {
+                OutlinedButton(onClick = { themeMenu = true }) {
+                    Box(Modifier.size(14.dp).background(Brush.linearGradient(listOf(Yaku.Violet, Yaku.Indigo)), CircleShape))
+                    Spacer(Modifier.width(10.dp))
+                    Text(Yaku.palette.name)
+                }
+                DropdownMenu(themeMenu, { themeMenu = false }) {
+                    for (p in Palettes.all) {
+                        DropdownMenuItem(
+                            leadingIcon = { Box(Modifier.size(18.dp).background(Brush.linearGradient(listOf(p.primary, p.second)), CircleShape)) },
+                            text = { Text(p.name) },
+                            onClick = {
+                                themeMenu = false
+                                prefs.theme = p.id
+                                Yaku.palette = p
+                                (ctx as? MainActivity)?.applyBars()
+                            },
+                        )
+                    }
+                }
+            }
+        }
+
+        Panel("Kurulum", "İzinler, modeller, Türkçe ses ve uygulamalar için adım adım kurulum.") {
+            OutlinedButton(onClick = openSetup) { Text("Kurulum sihirbazını aç") }
+        }
 
         Panel("Sen", "Adını yazarsan asistan sana adınla hitap eder.") {
             var name by remember { mutableStateOf(prefs.userName) }
@@ -220,6 +250,7 @@ fun SettingsScreen(speaker: Speaker, onNameChanged: (String) -> Unit, onEngineCh
 
         Panel("Dil modeli", "Gemma, tamamen çevrimdışı. Kurallarla anlaşılmayan cümleleri ve sohbeti bu çözer.") {
             var brainFile by remember { mutableStateOf(BrainModel.file(ctx)) }
+            var brainFiles by remember { mutableStateOf(BrainModel.all(ctx)) }
             var brainMsg by remember { mutableStateOf("") }
             var gpu by remember { mutableStateOf(prefs.brainBackend == "gpu") }
             val brainStatus by app.assistant.brain.status.collectAsState()
@@ -234,16 +265,46 @@ fun SettingsScreen(speaker: Speaker, onNameChanged: (String) -> Unit, onEngineCh
                             }.getOrElse { "Kurulamadı: ${it.message}" }
                         }
                         brainFile = BrainModel.file(ctx)
+                        brainFiles = BrainModel.all(ctx)
                         restartIfRunning()
                     }
                 }
             }
-            Note(brainFile?.let { "Kurulu: ${it.name} (${it.length() / 1_000_000} MB)" }
-                ?: "Kurulu değil; yalnızca kurallı komutlar anlaşılır. gemma-4-E2B-it.litertlm dosyasını telefona indirip buradan seç.")
+            var brainMenu by remember { mutableStateOf(false) }
+            fun brainLabel(f: java.io.File) = "${f.name.removeSuffix(".litertlm")} (${f.length() / 1_000_000} MB)"
+            if (brainFile == null) Note("Kurulu değil; yalnızca kurallı komutlar anlaşılır. gemma-4-E2B-it.litertlm (hızlı) ya da gemma-4-E4B-it.litertlm (daha akıllı, daha yavaş) dosyasını telefona indirip buradan seç.")
+            else if (brainFiles.size < 2) Note("Kurulu: ${brainLabel(brainFile!!)}")
+            else Column {
+                Note("Kullanılan model (birden fazla kurulu):")
+                OutlinedButton(onClick = { brainMenu = true }) { Text(brainLabel(brainFile!!)) }
+                DropdownMenu(brainMenu, { brainMenu = false }) {
+                    for (f in brainFiles) {
+                        DropdownMenuItem(text = { Text(brainLabel(f)) }, onClick = {
+                            prefs.brainModel = f.name; brainFile = f; brainMenu = false; app.assistant.brain.reload()
+                        })
+                    }
+                }
+            }
             if (brainStatus.isNotBlank()) Note(brainStatus)
             if (brainMsg.isNotBlank()) Note(brainMsg)
-            OutlinedButton(onClick = { pickBrain.launch(arrayOf("*/*")) }) { Text(if (brainFile != null) "Modeli değiştir" else ".litertlm dosyasını seç") }
+            OutlinedButton(onClick = { pickBrain.launch(arrayOf("*/*")) }) { Text(if (brainFile != null) "Model ekle" else ".litertlm dosyasını seç") }
             Toggle("Ekran kartında çalıştır (daha hızlı)", gpu) { gpu = it; prefs.brainBackend = if (it) "gpu" else "cpu"; app.assistant.brain.reload() }
+            var stream by remember { mutableStateOf(prefs.streamSpeech) }
+            Toggle("Model yazarken okumaya başla", stream) { stream = it; prefs.streamSpeech = it }
+            var idle by remember { mutableStateOf(prefs.brainIdleMin) }
+            var idleMenu by remember { mutableStateOf(false) }
+            fun idleLabel(m: Int) = if (m <= 0) "Hiç kapatma" else "$m dakika kullanılmayınca"
+            Note("Model bellekte yer kaplar. Bu süre boyunca kullanılmazsa bellekten çıkarılır, uyandırınca yeniden yüklenir.")
+            Column {
+                OutlinedButton(onClick = { idleMenu = true }) { Text(idleLabel(idle)) }
+                DropdownMenu(idleMenu, { idleMenu = false }) {
+                    for (m in listOf(1, 2, 5, 10, 30, 0)) {
+                        DropdownMenuItem(text = { Text(idleLabel(m)) }, onClick = {
+                            idle = m; prefs.brainIdleMin = m; idleMenu = false; app.assistant.brain.rescheduleUnload()
+                        })
+                    }
+                }
+            }
         }
 
         Panel("Sesli cevap", speaker.problem ?: "Telefonun ses motoru kullanılıyor, internet gerekmez.") {

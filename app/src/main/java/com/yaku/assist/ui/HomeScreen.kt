@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -188,7 +189,7 @@ fun HomeScreen(speaker: Speaker, userName: String, onStart: () -> Unit, modifier
 
         // Konuşma baloncukları (en yeni altta)
         val listState = rememberLazyListState()
-        LaunchedEffect(history.size) { if (history.isNotEmpty()) listState.animateScrollToItem(0) }
+        LaunchedEffect(history.size, history.lastOrNull()?.text?.length) { if (history.isNotEmpty()) listState.animateScrollToItem(0) }
         LazyColumn(
             Modifier.fillMaxWidth().weight(0.85f).fadeTop(),
             state = listState, reverseLayout = true,
@@ -249,7 +250,7 @@ private fun aurora(mode: OrbMode): Modifier {
     val tint by androidx.compose.animation.animateColorAsState(
         when (mode) {
             OrbMode.LISTENING -> Yaku.Mint; OrbMode.THINKING -> Yaku.Pink; OrbMode.SPEAKING -> Yaku.Violet
-            OrbMode.ERROR -> Yaku.Red; OrbMode.OFF -> Color(0xFF30344D); else -> Yaku.Indigo
+            OrbMode.ERROR -> Yaku.Red; OrbMode.OFF -> Yaku.Off; else -> Yaku.Indigo
         }, tween(900), label = "tint",
     )
     return Modifier.drawBehind {
@@ -377,7 +378,7 @@ private fun Bubble(m: AssistState.Msg, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth(), horizontalArrangement = if (m.fromUser) Arrangement.End else Arrangement.Start) {
         val shape = if (m.fromUser) RoundedCornerShape(22.dp, 22.dp, 6.dp, 22.dp) else RoundedCornerShape(22.dp, 22.dp, 22.dp, 6.dp)
         Box(
-            Modifier.widthIn(max = 320.dp).clip(shape)
+            Modifier.widthIn(max = 320.dp).animateContentSize().clip(shape)
                 .then(
                     if (m.fromUser) Modifier.background(Brush.linearGradient(listOf(Yaku.Violet, Yaku.Indigo)))
                     else Modifier.background(Yaku.PanelHigh).border(1.dp, Yaku.Line, shape)

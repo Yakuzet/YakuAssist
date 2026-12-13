@@ -51,6 +51,21 @@ class Prefs(ctx: Context) {
         set(v) = p.edit().putBoolean("alarmNotify", v).apply()
 
     /** Dil modelinin çalıştığı yer: "cpu" (varsayılan, güvenilir) ya da "gpu" (daha hızlı, ilk yükleme uzun). */
+    var setupDone: Boolean
+        get() = p.getBoolean("setupDone", false)
+        set(v) = p.edit().putBoolean("setupDone", v).apply()
+    var theme: String?
+        get() = p.getString("theme", null)
+        set(v) = p.edit().putString("theme", v).apply()
+    var brainModel: String?
+        get() = p.getString("brainModel", null)
+        set(v) = p.edit().putString("brainModel", v).apply()
+    var streamSpeech: Boolean
+        get() = p.getBoolean("streamSpeech", true)
+        set(v) = p.edit().putBoolean("streamSpeech", v).apply()
+    var brainIdleMin: Int
+        get() = p.getInt("brainIdleMin", 5)
+        set(v) = p.edit().putInt("brainIdleMin", v).apply()
     var brainBackend: String
         get() = p.getString("brainBackend", "cpu") ?: "cpu"
         set(v) = p.edit().putString("brainBackend", v).apply()
@@ -100,5 +115,16 @@ object AssistState {
     fun say(fromUser: Boolean, text: String) {
         if (text.isBlank()) return
         history.value = (history.value + Msg(nextId.incrementAndGet(), fromUser, text.trim())).takeLast(60)
+    }
+    @Synchronized fun put(id: Long?, text: String): Long? {
+        if (text.isBlank()) return id
+        val list = history.value
+        if (id != null && list.any { it.id == id }) {
+            history.value = list.map { if (it.id == id) it.copy(text = text.trim()) else it }
+            return id
+        }
+        val m = Msg(nextId.incrementAndGet(), false, text.trim())
+        history.value = (list + m).takeLast(60)
+        return m.id
     }
 }

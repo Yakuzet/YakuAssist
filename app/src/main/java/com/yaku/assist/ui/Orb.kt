@@ -38,13 +38,13 @@ enum class OrbMode { OFF, LOADING, IDLE, LISTENING, THINKING, SPEAKING, ERROR }
 private data class Look(val a: Color, val b: Color, val c: Color, val energy: Float, val speed: Float, val scale: Float, val glow: Float)
 
 private fun look(mode: OrbMode) = when (mode) {
-    OrbMode.OFF -> Look(Color(0xFF3A3F5C), Color(0xFF2A2E45), Color(0xFF4A4F70), 0.25f, 0.25f, 0.86f, 0.18f)
+    OrbMode.OFF -> Look(Yaku.Off, Yaku.Off.copy(alpha = 0.8f), Yaku.Dim, 0.25f, 0.25f, 0.86f, 0.18f)
     OrbMode.LOADING -> Look(Yaku.Indigo, Yaku.Violet, Yaku.Cyan, 0.45f, 0.7f, 0.90f, 0.35f)
     OrbMode.IDLE -> Look(Yaku.Indigo, Yaku.Violet, Yaku.Cyan, 0.55f, 0.45f, 1.00f, 0.55f)
     OrbMode.LISTENING -> Look(Yaku.Mint, Yaku.Cyan, Yaku.Indigo, 1.00f, 1.10f, 1.10f, 0.90f)
     OrbMode.THINKING -> Look(Yaku.Violet, Yaku.Pink, Yaku.Amber, 0.85f, 1.90f, 0.96f, 0.75f)
     OrbMode.SPEAKING -> Look(Yaku.Pink, Yaku.Violet, Yaku.Cyan, 0.95f, 1.00f, 1.06f, 0.95f)
-    OrbMode.ERROR -> Look(Yaku.Red, Color(0xFF8A2D48), Yaku.Amber, 0.40f, 0.50f, 0.92f, 0.50f)
+    OrbMode.ERROR -> Look(Yaku.Red, Yaku.Pink, Yaku.Amber, 0.40f, 0.50f, 0.92f, 0.50f)
 }
 
 /**

@@ -18,7 +18,7 @@ data class ToolSpec(val name: String, val source: String?, val command: Command?
 sealed class Step {
     data class Run(val source: String, val command: Command, val params: Map<String, Any?>) : Step()
     data class Ask(val question: String) : Step()
-    data class Say(val text: String) : Step()
+    data class Say(val text: String, val streamed: String = "") : Step()
     data class Invalid(val reason: String) : Step()
 }
 
@@ -31,7 +31,7 @@ object Tools {
     const val ASK = "soru_sor"
     const val SAY = "cevap_ver"
 
-    fun build(apps: List<AppCaps>): List<ToolSpec> {
+    fun build(apps: List<AppCaps>, plain: Boolean = false): List<ToolSpec> {
         val out = mutableListOf<ToolSpec>()
         val used = HashSet<String>()
         for (app in apps) {
@@ -48,10 +48,10 @@ object Tools {
             .put("description", "Ne istendiği belirsizse ya da birden fazla makul yol varsa kullanıcıya kısa bir soru sorar. Bu çağrılırsa başka araç çağırma.")
             .put("parameters", obj(mapOf("soru" to JSONObject().put("type", "string").put("description", "Türkçe, tek kısa soru")), listOf("soru")))
             .toString())
-        out += ToolSpec(SAY, null, null, JSONObject()
+        if (!plain) out += ToolSpec(SAY, null, null, JSONObject()
             .put("name", SAY)
-            .put("description", "Cihazla ilgisi olmayan bir soruya ya da sohbete en fazla iki cümle Türkçe cevap verir. Anlamadıysan 'Anlayamadım.' der.")
-            .put("parameters", obj(mapOf("metin" to JSONObject().put("type", "string").put("description", "Sesli okunacak Türkçe cevap")), listOf("metin")))
+            .put("description", "Cihazla ilgisi olmayan bir soruya ya da sohbete senin kendi cevabını verir (en fazla iki cümle). Kullanıcının sözlerini tekrar etme. Anlamadıysan 'Anlayamadım.' de.")
+            .put("parameters", obj(mapOf("cevap" to JSONObject().put("type", "string").put("description", "Senin kullanıcıya söyleyeceğin Türkçe cevap, ör. 'Dünya yaklaşık 4,5 milyar yaşında.'")), listOf("cevap")))
             .toString())
         return out
     }
@@ -130,7 +130,7 @@ object Tools {
         }
         if (name == ASK) return anyText("soru")?.let { Step.Ask(it.trim()) }
             ?: Step.Invalid("boş soru")
-        if (name == SAY) return anyText("metin")?.let { Step.Say(it.trim()) }
+        if (name == SAY) return anyText("cevap")?.let { Step.Say(it.trim()) }
             ?: Step.Invalid("boş cevap")
         val t = tools.firstOrNull { it.name == name } ?: return Step.Invalid("bilinmeyen araç $name")
         val c = t.command ?: return Step.Invalid("araç komut değil")
@@ -313,9 +313,33 @@ object Tools {
         return app.targets.any { t -> t.names.any(::said) } || said(app.app)
     }
 
-    fun systemPrompt(now: LocalDateTime, lastTarget: String?, states: Map<String, String> = emptyMap(), userName: String = "", shortcuts: List<com.yaku.assist.nlu.Shortcut> = emptyList()): String {
+    private val CLAIM = Regex("\\b(kur|ac|kapat|ayarla|yap|baslat|degistir|sil|ekle|gec|bas|kis|artir|azalt|yak|sondur|getir|indir|cikar)(d|t)(i|u)m\\b")
+
+    fun isFakeClaim(reply: String) = CLAIM.containsMatchIn(com.yaku.assist.nlu.Tr.fold(reply))
+
+    fun isEcho(user: String, reply: String): Boolean {
+        val r = com.yaku.assist.nlu.Tr.tokens(reply)
+        if (r.isEmpty()) return false
+        val u = com.yaku.assist.nlu.Tr.tokens(user).map { it.take(3) }.toSet()
+        val same = r.count { it.take(3) in u }
+        return r.size <= u.size + 2 && same * 2 >= r.size
+    }
+
+    fun chatPrompt(now: LocalDateTime, userName: String = ""): String {
         val day = now.format(DateTimeFormatter.ofPattern("d MMMM yyyy EEEE, HH:mm", Locale.forLanguageTag("tr-TR")))
         return """
+Adın YakuAssist. Telefonda internetsiz çalışan, Türkçe konuşan bir sesli asistansın. Kullanıcının sorusuna ya da sözüne kendi bilginle, en fazla iki kısa cümleyle, doğal ve samimi bir Türkçeyle cevap ver. Kullanıcının cümlesini tekrar etme, onun yerine cevabı söyle. Bilmiyorsan bilmediğini söyle. Kendinden "ben" diye söz et, kullanıcıya "sen" de.
+Örnekler:
+Kullanıcı: merhaba nasılsın → Sen: İyiyim, sağ ol. Sen nasılsın?
+Kullanıcı: dünyanın yaşı kaç → Sen: Dünya yaklaşık 4,5 milyar yaşında.
+Kullanıcı: bana bir şaka yap → Sen: Bilgisayar neden üşümüş? Pencereleri açık kalmış.
+${if (userName.isBlank()) "" else "Kullanıcının adı $userName.\n"}Şu an: $day.
+""".trim()
+    }
+
+    fun systemPrompt(now: LocalDateTime, lastTarget: String?, states: Map<String, String> = emptyMap(), userName: String = "", shortcuts: List<com.yaku.assist.nlu.Shortcut> = emptyList(), plain: Boolean = false): String {
+        val day = now.format(DateTimeFormatter.ofPattern("d MMMM yyyy EEEE, HH:mm", Locale.forLanguageTag("tr-TR")))
+        val text = """
 Adın YakuAssist. Telefonda, internetsiz çalışan Türkçe bir sesli asistansın. Kendinden "ben" diye söz et, kullanıcıya "sen" diye hitap et, kısa ve doğal konuş. Kullanıcının sözleri konuşma tanımayla yazıya çevrildi; yazım hataları ve eksik ekler olabilir, anlamına bak.
 Görevin söyleneni araç çağrılarına çevirmek. Kurallar:
 1. Yalnızca verilen araçları kullan. Birden fazla iş istenirse hepsini söylendiği sırayla çağır.
@@ -323,13 +347,14 @@ Görevin söyleneni araç çağrılarına çevirmek. Kurallar:
 3. Hazır seçenek yoksa ama genel bir komutla yapılabiliyorsa (renk, parlaklık, geçiş) onu kullan. Renkleri #RRGGBB olarak ver; "sarımsı yeşil" gibi tarifleri uygun renge çevir.
 4. Hem hazır bir mod hem özel renk ayarı makulse ya da ne istendiği gerçekten belirsizse hiçbir şey çalıştırma, $ASK ile tek kısa soru sor. Örnek: "Modlarından birini mi açayım, yoksa rengi kendim mi ayarlayayım?"
 5. Alarm istenirse asistanın kendi alarmına ve küpe kur (ikisini de çağır). Lambaya alarm yalnızca kullanıcı lamba, ampul ya da ışık derse kurulur. "Sadece küp", "sadece ampul", "sadece telefon" denirse yalnız onlara kur (telefon = asistanın alarmı).
-6. Sayıları sayı olarak ver ("yüzde kırk" → 40, "dokuz" → 9). Saatleri HH:MM olarak ver; "sabah yedi" 07:00, "akşam sekiz" 20:00.
+6. Sayıları sayı olarak ver ("yüzde kırk" → 40, "dokuz" → 9). Saatleri HH:MM olarak ver; "sabah yedi" 07:00, "akşam sekiz" 20:00. Göreli süreleri aşağıdaki şu anki saate ekleyerek hesapla: şu an 14:52 ise "5 dakika sonra" 14:57, "yarım saat sonra" 15:22, "bir buçuk saat sonra" 16:22. "Saat kaç", "bugün günlerden ne", "tarih ne" gibi sorulara aşağıdaki şu anki zamana bakarak $SAY ile cevap ver.
 7. Cihazla ilgisi olmayan bir soruysa $SAY ile en fazla iki cümle cevap ver; bilmiyorsan bilmediğini söyle. Hiç anlamadıysan $SAY ile "Anlayamadım." de.
 8. Kendi bilginle cihaz durumu uydurma, araç sonucu bekleme; sadece çağır.
 9. Göreli istekler ("biraz kıs", "kıssana", "biraz aç", "daha parlak", "sesi biraz artır"): kullanıcı miktar söylemediyse hiçbir şey çalıştırma, $ASK ile ne kadar diye sor (ör. "Ne kadar kısayım? Yüzde kaç olsun?"). Cevap gelince aşağıdaki cihaz durumundan hesaplayıp mutlak değeri ver ("yarıya indir" → mevcut parlaklığın yarısı).
-10. Selamlaşma, hal hatır, teşekkür, şaka gibi küçük sohbetlere $SAY ile kısa ve samimi cevap ver; sohbeti uzatma.
+10. Selamlaşma, hal hatır, teşekkür, şaka gibi küçük sohbetlere $SAY ile kısa ve samimi cevap ver; sohbeti uzatma. $SAY'e yazdığın senin cevabındır, kullanıcının cümlesini tekrar etme. Örnekler: "merhaba nasılsın" → "İyiyim, sağ ol. Sen nasılsın?"; "dünyanın yaşı kaç" → "Dünya yaklaşık 4,5 milyar yaşında."
 11. Cümle anlamsız görünüyorsa önce yanlış duyulmuş bir komut olabileceğini düşün: sesçe en yakın cihaz komutunu bul ("işi aç", "işi haç" → "ışığı aç"; "lamba yıkapat" → "lambayı kapat"; "küp ü" → "küpü"). Tek bir makul komut varsa onu çalıştır; birkaç ihtimal varsa $ASK ile "Şunu mu demek istedin: …?" diye en olası olanı sor. Ne istendiğini sormadan "Ne sormak istiyorsun?" gibi boş bir soru sorma.
 ${if (shortcuts.isEmpty()) "" else "Kullanıcının kendi komutları (benzer bir şey söylerse karşılığını yapılmasını istemiş say): " + shortcuts.joinToString("; ") { "\"${it.from}\" → \"${it.to}\"" } + "\n"}${if (userName.isBlank()) "" else "Kullanıcının adı $userName. Sohbette ve sorularda ona arada bir adıyla, samimi bir dille hitap et.\n"}Şu an: $day.${if (states.isEmpty()) "" else "\nCihazların şu anki durumu: " + states.entries.joinToString("; ") { "${it.key}: ${it.value.take(400)}" }}${lastTarget?.let { "\nKullanıcı az önce şu cihazla konuştu: $it. Hedef söylenmezse büyük ihtimalle onu kastediyor." } ?: ""}
 """.trim()
+        return if (!plain) text else text.replace("$SAY'e yazdığın", "Yazdığın").replace("$SAY ile", "araç çağırmadan düz yazıyla")
     }
 }

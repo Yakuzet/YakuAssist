@@ -85,7 +85,50 @@ object Num {
 
     data class Clock(val hour: Int, val minute: Int, val start: Int, val end: Int)
 
-    fun time(tokens: List<String>, from: Int, to: Int, used: BooleanArray): Clock? {
+    private fun isMinute(t: String) = t.startsWith("dakika") || t == "dk"
+    private fun isHour(t: String) = t.startsWith("saat")
+    private fun isSecond(t: String) = t.startsWith("saniye") || t == "sn"
+    private fun isRelativeMark(t: String) = t.startsWith("sonra") || t.startsWith("icinde") || t.startsWith("icerisinde")
+    private fun isDuration(t: String) = Regex("(lik|luk)$").containsMatchIn(t)
+
+    fun relative(tokens: List<String>, from: Int, to: Int, used: BooleanArray): Pair<Int, IntRange>? {
+        var i = from
+        while (i < to) {
+            if (used[i]) { i++; continue }
+            var total = 0
+            var j = i
+            var found = false
+            while (j < to && !used[j]) {
+                val half = tokens[j].startsWith("yarim")
+                val n = if (half) null else at(tokens.subList(0, to), j)
+                if (!half && n == null) break
+                var k = if (half) j + 1 else j + n!!.len
+                var halfMore = false
+                if (k < to && tokens[k].startsWith("bucuk")) { halfMore = true; k++ }
+                if (k >= to) break
+                val unit = tokens[k]
+                val seconds = when {
+                    isSecond(unit) -> if (half) 30 else n!!.value
+                    isMinute(unit) -> if (half) 30 else n!!.value * 60 + if (halfMore) 30 else 0
+                    isHour(unit) -> if (half) 1800 else n!!.value * 3600 + if (halfMore) 1800 else 0
+                    else -> break
+                }
+                total += seconds
+                found = true
+                j = k + 1
+                if (isDuration(unit)) return total.takeIf { it > 0 }?.let { (it + 59) / 60 to (i until j) }
+            }
+            if (found && j < to && isRelativeMark(tokens[j]) && total > 0) return (total + 59) / 60 to (i..j)
+            i++
+        }
+        return null
+    }
+
+    fun time(tokens: List<String>, from: Int, to: Int, used: BooleanArray, now: java.time.LocalTime = java.time.LocalTime.now()): Clock? {
+        relative(tokens, from, to, used)?.let { (minutes, span) ->
+            val t = now.withSecond(0).withNano(0).plusMinutes(minutes.toLong())
+            return Clock(t.hour, t.minute, span.first, span.last + 1)
+        }
         for (i in from until to) {
             if (used[i]) continue
             CLOCK.matchEntire(tokens[i])?.let { m ->
