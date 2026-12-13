@@ -1,105 +1,84 @@
 # YakuAssist
 
-Tamamen telefonda (çevrimdışı) çalışan, Türkçe sesli asistan. Uyandırma kelimesini duyunca komutu dinler ve ilgili uygulamaya iletir:
+A Turkish voice assistant for Android that runs entirely on the phone (offline). When it hears the wake word, it listens to the command and passes it to the right app:
 
 > "köle, televizyonu aç sonra netflixi başlat, sesi dokuza indir, lambamı da loş moda al"
+> ("köle, turn on the TV then start Netflix, turn the volume down to nine, and set my lamp to dim mode")
 
-Asistan cihazları kendisi kontrol etmez. Her uygulama (Lamba, magiCube, sTV-remote…) asistana bir komut girişi açar ve **neleri yapabildiğini kendisi bildirir**. Bu yüzden:
+<sub>⚠️ The app and the assistant currently understand and speak Turkish only. English is coming soon.</sub>
 
-- Asistan bir şeyi değiştirdiğinde uygulamanın ekranı ve widget'ı da doğru durumu gösterir.
-- Bir uygulamaya yeni mod veya komut eklendiğinde asistanı güncellemek gerekmez. Asistan güncellendiğinde de uygulamaları güncellemek gerekmez.
+The assistant does not control devices itself. Each app (Lamba, magiCube, sTV-remote…) opens a command entry point for the assistant and **declares what it can do**. Because of this:
 
-Sözleşme: [docs/assist-contract-v1.md](docs/assist-contract-v1.md).
+- When the assistant changes something, the app's own screen and widget show the correct state.
+- Adding a new mode or command to an app does not require updating the assistant, and updating the assistant does not require updating the apps.
 
-## Nasıl çalışır
+Contract: [docs/assist-contract-v1.md](docs/assist-contract-v1.md).
 
-| Katman | Ne kullanır | Dosya |
+## How it works
+
+| Layer | What it uses | File |
 |---|---|---|
-| Uyandırma | Vosk, yalnızca uyandırma kelimesini tanıyan küçük bir dilbilgisiyle. Kelime ayarlardan değiştirilebilir. | [voice/Listener.kt](app/src/main/java/com/yaku/assist/voice/Listener.kt) |
-| Konuşma tanıma | Telefonun kendi cihaz içi tanıyıcısı (Android `createOnDeviceSpeechRecognizer`, Türkçe dil paketiyle). Ses telefondan çıkmaz. Telefonda yoksa Vosk küçük Türkçe modeline düşer. | [voice/DeviceRecognizer.kt](app/src/main/java/com/yaku/assist/voice/DeviceRecognizer.kt), [voice/Listener.kt](app/src/main/java/com/yaku/assist/voice/Listener.kt) |
-| Özel komutlar | Kullanıcının kendi kısayolları: "ışık tam açık" → "beyaz modu aç". Söyleniş biraz farklı olsa da ("ışığı tam açsana") eşleşir. Ayarlar → Özel komutlar. | [nlu/Shortcuts.kt](app/src/main/java/com/yaku/assist/nlu/Shortcuts.kt) |
-| Yedek | Asistanın ve uygulamaların ayarları (özel komutlar, alarmlar, lamba ağı, TV bağlantısı) kendiliğinden İndirilenler/YakuAssist/YakuAssist-yedek.json dosyasına yazılır. Yeni telefonda Uygulamalar → Yedekten geri yükle. Dosyada bağlantı anahtarları vardır, paylaşmayın. | [backup/](app/src/main/java/com/yaku/assist/backup/) |
-| Dil modeli | Gemma 4 E2B, Google'ın LiteRT-LM çalıştırıcısıyla telefonda. Kurallar anlayamazsa ("karartsana", "kırmızıyla mavi arasında yumuşak geçiş") cümleyi uygulamaların komutlarına çevirir, emin değilse soru sorar. Yalnızca uygulamaların bildirdiği komutları seçebilir. | [brain/](app/src/main/java/com/yaku/assist/brain/) |
-| Komut anlama | Kural tabanlı: fiil + hedef + parametre. Bulanık eşleştirme, Türkçe ekler ve ünsüz yumuşaması dikkate alınır. Tek cümlede birden fazla komut olabilir. | [nlu/Parser.kt](app/src/main/java/com/yaku/assist/nlu/Parser.kt) |
-| Dil ayarları | Bağlaçlar, dolgu kelimeleri, fiil eşanlamlıları, sık tanıma hataları | [assets/lexicon.json](app/src/main/assets/lexicon.json) |
-| Eylemler | Uygulamalardan gelen komutlar ([ProviderSkill](app/src/main/java/com/yaku/assist/actions/ProviderSkill.kt)) ve asistanın kendi komutları ([AssistantSkill](app/src/main/java/com/yaku/assist/actions/AssistantSkill.kt)). Hepsi ortak `Action` arayüzünü uygular. | [actions/](app/src/main/java/com/yaku/assist/actions/) |
-| Sesli cevap | Android'in kendi ses motoru (Samsung ya da Google), çevrimdışı Türkçe sesiyle | [voice/Speaker.kt](app/src/main/java/com/yaku/assist/voice/Speaker.kt) |
-| Arka plan | Mikrofon tipinde ön plan hizmeti; bildirimde durum görünür | [service/AssistService.kt](app/src/main/java/com/yaku/assist/service/AssistService.kt) |
+| Wake word | Vosk with a small grammar that only recognizes the wake phrase (plus common words, so random speech does not wake it). The phrase can be changed in settings. | [voice/Listener.kt](app/src/main/java/com/yaku/assist/voice/Listener.kt) |
+| Speech recognition | The phone's own on-device recognizer (Android `createOnDeviceSpeechRecognizer` with the Turkish language pack). Audio never leaves the phone. Falls back to the small Vosk Turkish model if the phone has none. | [voice/DeviceRecognizer.kt](app/src/main/java/com/yaku/assist/voice/DeviceRecognizer.kt), [voice/Listener.kt](app/src/main/java/com/yaku/assist/voice/Listener.kt) |
+| Custom commands | The user's own shortcuts, e.g. "ışık tam açık" → "beyaz modu aç". They match even when phrased a little differently. Settings → Custom commands. | [nlu/Shortcuts.kt](app/src/main/java/com/yaku/assist/nlu/Shortcuts.kt) |
+| Backup | Settings of the assistant and the apps (custom commands, alarms, lamp network, TV pairing) are written automatically to Downloads/YakuAssist/YakuAssist-yedek.json. On a new phone: Apps → Restore from backup. The file contains connection keys, so do not share it. | [backup/](app/src/main/java/com/yaku/assist/backup/) |
+| Language model | Gemma 4 E2B, running on the phone with Google's LiteRT-LM. When the rules cannot understand a sentence ("karartsana", "a soft fade between red and blue"), it turns it into the apps' commands and asks a question if unsure. It can only choose commands the apps declared. | [brain/](app/src/main/java/com/yaku/assist/brain/) |
+| Command parsing | Rule-based: verb + target + parameter. Fuzzy matching, Turkish suffixes and consonant softening are handled. One sentence can contain several commands. | [nlu/Parser.kt](app/src/main/java/com/yaku/assist/nlu/Parser.kt) |
+| Language data | Conjunctions, filler words, verb synonyms, common recognition errors | [assets/lexicon.json](app/src/main/assets/lexicon.json) |
+| Actions | Commands from the apps ([ProviderSkill](app/src/main/java/com/yaku/assist/actions/ProviderSkill.kt)) and the assistant's own commands ([AssistantSkill](app/src/main/java/com/yaku/assist/actions/AssistantSkill.kt)). All implement the common `Action` interface. | [actions/](app/src/main/java/com/yaku/assist/actions/) |
+| Voice replies | Android's own text-to-speech engine (Samsung or Google) with its offline Turkish voice | [voice/Speaker.kt](app/src/main/java/com/yaku/assist/voice/Speaker.kt) |
+| Background | A microphone-type foreground service; its status shows in the notification | [service/AssistService.kt](app/src/main/java/com/yaku/assist/service/AssistService.kt) |
 
-Ses ve komutlar telefondan çıkmaz. Uygulamanın internete bağlandığı tek yer **Uygulamalar** sekmesidir: GitHub'daki sürüm listesini okur, kurulu olmayan uygulamaları ve seçilen güncellemeleri indirir (ağ kodu yalnızca `update/` paketindedir).
+Voice and commands never leave the phone. The only place the app connects to the internet is the **Apps** tab: it reads the release list on GitHub and downloads apps that are not installed and the updates you choose (network code lives only in the `update/` package).
 
-## Kurulum
+## Setup
 
-1. **Uygulamaların asistan destekli sürümlerini kurun:** Lamba, magiCube ve sTV-remote. Hazır APK'lar her uygulamanın kendi GitHub deposunun Releases sayfasında ([lamp-control](https://github.com/Yakuzet/lamp-control/releases), [magicube](https://github.com/Yakuzet/magicube/releases), [sTV-remote](https://github.com/Yakuzet/sTV-remote/releases)); YakuAssist kurulduktan sonra **Uygulamalar** sekmesinden de indirilebilir.
-2. **YakuAssist'i derleyip kurun.** Diğer uygulamalarla aynı anahtarla (`%USERPROFILE%\.android\debug.keystore`) imzalanmalı; Gradle bunu kendiliğinden yapar.
+1. **Install the assistant-enabled versions of the apps:** Lamba, magiCube and sTV-remote. Ready-made APKs are on the Releases page of each app's own repository ([lamp-control](https://github.com/Yakuzet/lamp-control/releases), [magicube](https://github.com/Yakuzet/magicube/releases), [sTV-remote](https://github.com/Yakuzet/sTV-remote/releases)); once YakuAssist is installed they can also be downloaded from its **Apps** tab.
+2. **Install YakuAssist** from [Releases](https://github.com/Yakuzet/YakuAssist/releases), or build it. It must be signed with the same key as the other apps.
    ```powershell
-   $env:JAVA_HOME='<JDK 17+ klasörü>'; .\gradlew.bat assembleDebug
+   $env:JAVA_HOME='<JDK 17+ folder>'; .\gradlew.bat assembleDebug
    ```
-   APK: `app\build\outputs\apk\debug\app-debug.apk`. Telefon USB ile bağlıysa (`--user 0` olmadan Samsung'un Çift uygulama alanına da kurulur ve ikinci bir simge çıkar):
+   APK: `app\build\outputs\apk\debug\app-debug.apk`. If the phone is connected over USB (without `--user 0` it is also installed into Samsung's Dual Messenger space and a second icon appears):
    ```powershell
    adb install -r --user 0 app\build\outputs\apk\debug\app-debug.apk
    ```
-3. **Konuşma modeli:** Telefonun tarayıcısıyla [alphacephei.com/vosk/models](https://alphacephei.com/vosk/models) sayfasından `vosk-model-small-tr-0.3.zip` dosyasını indirin (~35 MB). YakuAssist → **Konuşma modeli** → **Model zip'ini seç** ile seçin. Modeli asistan kendisi indiremez, çünkü internet izni yok.
-4. **Dil modeli (isteğe bağlı, önerilir):** [gemma-4-E2B-it.litertlm](https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm) (2,6 GB, Apache 2.0). Telefonda indirip **Dil modeli → .litertlm dosyasını seç** ile seçin, ya da bilgisayardan kopyalayın:
+3. **Turkish speech recognition:** add Turkish as a phone language once so the on-device recognizer downloads its Turkish pack. Without it, download `vosk-model-small-tr-0.3.zip` (~35 MB) from [alphacephei.com/vosk/models](https://alphacephei.com/vosk/models) and pick it under **Speech model** in the app.
+4. **Language model (optional, recommended):** [gemma-4-E2B-it.litertlm](https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm) (2.6 GB, Apache 2.0). Download it on the phone and pick it under **Language model**, or copy it from a computer:
    ```powershell
    adb push gemma-4-E2B-it.litertlm /sdcard/Android/data/com.yaku.assist/files/models/
    ```
-   Model kuruluyken konuşma tanıma sözlüğü sınırlanmaz, böylece serbest cümleler de tanınır.
-5. **Türkçe ses:** Telefonun Ayarlar → Genel yönetim → Metin okuma bölümünde Samsung ya da Google motorunun Türkçe ses verisini indirin. Uygulamadaki **Sesli cevap → Dene** ile sesi duyabilirsiniz.
-6. **Pil:** YakuAssist → **Pil → Kısıtlamayı kaldır.** Samsung'un pil tasarrufu aksi halde asistanı ekran kapalıyken durdurabilir.
-7. **Alarm:** Asistanın kendi alarmı vardır, telefonun saat uygulamasına dokunmaz. Alarm vaktinde telefonda ne olacağı (ses, titreşim, bildirim) **Ayarlar → Alarmlar**'dan seçilir; üçü de varsayılan kapalıdır, küp kendi alarmını çalar.
-8. **Başlat**'a dokunun ve mikrofon ile bildirim izinlerini verin. Bildirimde "“köle” demenizi bekliyor" yazar.
+5. **Turkish voice:** in the phone's Settings → General management → Text-to-speech, download the Turkish voice data for the Samsung or Google engine.
+6. **Battery:** in YakuAssist, remove the battery restriction. Otherwise Samsung's battery saver can stop the assistant while the screen is off.
+7. **Alarms:** the assistant has its own alarms and does not touch the phone's clock app. What happens on the phone when an alarm goes off (sound, vibration, notification) is chosen in settings; all three are off by default, and the cube plays its own alarm.
+8. Tap the orb to start, and grant the microphone and notification permissions.
 
-Telefon yeniden başladığında asistanı uygulamadan bir kez **Başlat** ile açmak gerekir. Android 14 ve sonrası, mikrofon kullanan hizmetin açılışta kendiliğinden başlamasına izin vermiyor.
+After the phone restarts, the assistant needs to be started from the app once. Android 14 and later does not allow a service that uses the microphone to start by itself at boot.
 
-## Yeni komut ekleme
+## Adding commands
 
-- **Bir cihaz uygulamasına komut eklemek:** Komut o uygulamanın `describe` cevabına eklenir. Asistanda hiçbir şey değişmez.
-- **Asistanın kendi komutları (alarm, saat…):** [AssistantSkill.kt](app/src/main/java/com/yaku/assist/actions/AssistantSkill.kt) gibi `Skill` arayüzünü uygulayan bir dosya yazıp `Assistant.local` listesine eklemek yeter.
-- **Eşanlamlı ya da tanıma hatası eklemek:** Kod değiştirmeden, telefonda `Android/data/com.yaku.assist/files/lexicon.json` dosyası oluşturun. Bu dosya varsayılanın üstüne eklenir. Örnek:
+- **To a device app:** add the command to that app's `describe` response. Nothing changes in the assistant.
+- **The assistant's own commands (alarm, time…):** write a file that implements the `Skill` interface like [AssistantSkill.kt](app/src/main/java/com/yaku/assist/actions/AssistantSkill.kt) and add it to the `Assistant.local` list.
+- **Synonyms or recognition errors:** without changing code, create `Android/data/com.yaku.assist/files/lexicon.json` on the phone. It is merged on top of the default. Example:
   ```json
   { "verbSynonyms": { "aç": ["yandır"] }, "replacements": { "tivi": "televizyon" } }
   ```
 
-## Test listesi
-
-Uygulamadaki **Yazarak dene** kutusuyla mikrofon kullanmadan da deneyebilirsiniz. **Anla** düğmesi komutu sadece ayrıştırır, **Çalıştır** gerçekten uygular.
-
-| # | Söyleyin | Beklenen |
-|---|---|---|
-| 1 | "köle" (bekleyin) "ışığı aç" | Bip sesi, lamba açılır, kısa titreşim, sesli onay |
-| 2 | "köle ışığı aç" (tek nefeste) | Aynı |
-| 3 | "köle lambayı kapat" | Lamba kapanır |
-| 4 | "köle lambayı loş moda al" | Lamba'daki "Loş" modu |
-| 5 | "köle lambayı yüzde elli yap" | Parlaklık %50 |
-| 6 | "köle televizyonu aç" | TV açılır (gerekirse Wake-on-LAN) |
-| 7 | "köle televizyonu aç sonra netflixi başlat sesi dokuza indir lambamı da loş moda al" | Dört komut sırayla, sonunda tek bir sesli özet |
-| 8 | (#6'dan sonra 90 sn içinde) "köle sesi kıs" | TV'nin sesi azalır; hedef söylenmese de önceki komuttan anlaşılır |
-| 9 | "köle küpe yedi buçukta alarm kur" | magiCube'a 07:30 alarmı |
-| 10 | "köle saat kaç" | Saati söyler |
-| 11 | "köle kapat" / "köle iptal" | "Tamam" der, hiçbir şey yapmaz |
-| 12 | "köle bugün hava çok güzel" | "Anlayamadım" |
-| 13 | Sadece "köle" deyip susmak | 6 sn sonra sessizce bekleme moduna döner |
-| 14 | Ekranı kilitleyip #1 | Ekran kapalıyken de çalışır |
-| 15 | Ayarlardan uyandırma kelimesini değiştirip #1 | Yeni kelimeyle uyanır; kelime modelin sözlüğünde yoksa durum satırında uyarı çıkar |
-
-Birim testler (ayrıştırıcı, sayılar, saat, ekler):
+## Unit tests
 
 ```powershell
-$env:JAVA_HOME='<JDK 17+ klasörü>'; .\gradlew.bat testDebugUnitTest
+$env:JAVA_HOME='<JDK 17+ folder>'; .\gradlew.bat testDebugUnitTest
 ```
 
-## Bilinen sınırlar (konsept aşaması)
+## Known limits
 
-- Sürekli dinleme pil tüketir. Vosk'un yalnızca uyandırma kelimesine bakan modu hafiftir ama sıfır değildir; gerçek tüketim telefonda ölçülmeli. İleride daha pil dostu bir uyandırma modeli (openWakeWord) eklenebilir.
-- Uygulamalar sekmesi her uygulamanın kendi deposundaki Release'leri okur.
-- whisper.cpp seçeneği henüz yok, şimdilik yalnızca Vosk var.
+- Continuous listening uses battery. Vosk's wake-word-only mode is light but not free.
+- The assistant understands Turkish only for now.
 
-## Arayüz
-- **Asistan:** ortadaki görsel asistanın durumunu gösterir (bekliyor, dinliyor, düşünüyor, konuşuyor, model yükleniyor). Dokununca asistanı başlatır; çalışırken dokununca uyandırma kelimesi olmadan dinler. Altında o an söylenen söz, onun altında konuşma baloncukları ve yazarak konuşma alanı vardır.
-- **Uygulamalar:** asistanın ve uygulamaların kurulu sürümleri, yeni sürümler, kurulu olmayanları indirme ve yedek.
-- **Ayarlar:** ad (asistan adınla hitap eder), uyandırma kelimesi, özel komutlar, uygulamaların kurulu olup olmadığı, modeller, ses, alarmlar, pil ve deneme alanı.
+## Interface
+- **Assistant:** the orb in the middle shows the assistant's state (waiting, listening, thinking, speaking, loading the model). Tapping it starts the assistant; while running, tapping it listens without the wake word. Below it are the words being spoken, the conversation bubbles and a text input.
+- **Apps:** installed and latest versions of the assistant and the apps, downloading missing apps, and backup.
+- **Settings:** name (the assistant addresses you by it), wake word, custom commands, which apps are installed, models, sounds, alarms, battery and a test area.
 
-## Anlama sırası
-1. **Kurallar** (anında): uygulamaların bildirdiği komutlar, renk adları (`nlu/Colors.kt`: "sarımsı yeşil", "kırmızı ile mavi arasında geçiş"), sık sözler (`lexicon.json` → `valueSynonyms`: "loş", "karart" → dim).
-2. **Dil modeli** (kural emin değilse): yalnızca ilgili uygulamanın komutları ve cihazın o anki durumu modele verilir. Model soru sorabilir ("Ne kadar kısayım?") ve kısa sohbet edebilir. Modelin bozuk yazdığı komutlar `Tools.parseLoose` ile kurtarılır.
+## Understanding order
+1. **Rules** (instant): the commands the apps declared, color names (`nlu/Colors.kt`), common phrases (`lexicon.json` → `valueSynonyms`: "loş", "karart" → dim).
+2. **Language model** (when the rules are unsure): only the relevant app's commands and the device's current state are given to the model. The model can ask questions and have short conversations. Commands the model writes in a broken form are recovered by `Tools.parseLoose`.

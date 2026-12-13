@@ -1,37 +1,30 @@
-# Güncelleyici entegrasyonu (`com.yaku.assist.update`)
+# Updater (`com.yaku.assist.update`)
 
-Güncelleyicinin kodu yalnızca `app/src/main/java/com/yaku/assist/update/` altında:
+The updater's code lives only under `app/src/main/java/com/yaku/assist/update/`:
 
-| Dosya | İçerik |
+| File | Contents |
 |---|---|
-| `Releases.kt` | Takip edilen uygulamaların listesi (`UpdateApps.all`), GitHub Releases okuma, sürüm karşılaştırma |
-| `Installer.kt` | İndirme, imza doğrulama, `PackageInstaller` oturumu, `InstallResultReceiver` |
-| `Updater.kt` | Dışarıya açık arayüz: `check`, `update`, `checkAndInstallAll` |
-| `UpdatesScreen.kt` | `@Composable fun UpdatesScreen(modifier)`: ayarlardan açılacak ekran |
+| `Releases.kt` | The list of tracked apps (`UpdateApps.all`), reading GitHub Releases, version comparison |
+| `Installer.kt` | Download, signature check, `PackageInstaller` session, `InstallResultReceiver` |
+| `Updater.kt` | Public interface: `check`, `update`, `checkAndInstallAll` |
+| `UpdatesScreen.kt` | The Apps tab: installed and latest versions, install, update, open, backup |
 
-Kaynak, her uygulamanın kendi herkese açık GitHub deposudur (Yakuzet/lamp-control, magicube, sTV-remote, YakuAssist). Yayınlama PC'den
-Yayınlama betiği (`apk-releases/release.ps1`) ile yapılır. Etiket biçimi `v<sürüm>`; sürümde bir `.apk` dosyası bulunur.
+Each app is downloaded from the Releases page of its own public GitHub repository (Yakuzet/lamp-control, magicube, sTV-remote, YakuAssist). Release tags look like `v<version>` and each release contains an `.apk` file.
 
-## ⚠️ Önce karar gerekiyor: INTERNET izni
-Manifestte şu an bilerek INTERNET izni yok ("ses verisi ve komutlar cihazdan çıkamaz").
-Güncelleyici GitHub'a bağlanmak zorunda, bu yüzden izni eklemek gerekiyor. Android'de bu izin uygulamanın tamamına verilir.
-Ekledikten sonra şu söz artık manifest düzeyinde değil, yalnızca kod düzeyinde geçerli olur:
-"ses hiçbir yere gönderilmez; tek ağ trafiği `api.github.com` ve GitHub'ın APK indirme adresleridir".
+## Network
 
-İzin eklenmezse modül çökmez. `check` bir `SecurityException` alır, ekran ve sesli komut
-"uygulamanın internet izni yok" der.
+The Apps tab is the only part of the assistant that uses the internet. Its only traffic is `api.github.com` and GitHub's APK download addresses. Voice and commands never leave the phone.
 
-## AndroidManifest.xml'e eklenecekler
+## Manifest entries
 
 ```xml
-<!-- Güncelleyici -->
 <uses-permission android:name="android.permission.INTERNET" />
 <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-<!-- Android 12+: asistanın kurduğu uygulamaları onaysız güncelleyebilmek için (API 33+ hedefte gerekli) -->
+<!-- Android 12+: update apps the assistant installed without asking (needed when targeting API 33+) -->
 <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 ```
 
-`<queries>` içine eklenecekler. Android 11+'da diğer uygulamaların sürümünü ve yükleyicisini görebilmek için gerekir:
+Under `<queries>`, so Android 11+ lets the assistant see the other apps' versions and installers:
 
 ```xml
 <package android:name="com.lamba.app" />
@@ -39,7 +32,7 @@ Ekledikten sonra şu söz artık manifest düzeyinde değil, yalnızca kod düze
 <package android:name="io.github.stvremote.stv_remote" />
 ```
 
-`<application>` içine eklenecek:
+Under `<application>`:
 
 ```xml
 <receiver
@@ -47,29 +40,17 @@ Ekledikten sonra şu söz artık manifest düzeyinde değil, yalnızca kod düze
     android:exported="false" />
 ```
 
-FileProvider gerekmiyor: APK `PackageInstaller` oturumuna doğrudan yazılıyor ve `cacheDir/updates/` altında geçici olarak duruyor.
+No FileProvider is needed: the APK is written straight into the `PackageInstaller` session and kept temporarily under `cacheDir/updates/`.
 
-## build.gradle.kts
-Ek bağımlılık gerekmiyor. Kullanılanlar zaten var: Compose material3, coroutines, Android'in kendi `org.json` ve `HttpURLConnection` sınıfları.
-`release` derlemesi debug keystore ile imzalanmalı. Şu an öyle, çünkü güncelleyici yalnızca asistanla aynı anahtarla imzalı APK'ları kurar.
+No extra dependencies: Compose material3, coroutines, and Android's own `org.json` and `HttpURLConnection`. Release builds must be signed with the same key as the other apps, because the updater only installs APKs signed with the assistant's key.
 
-## Kullanım
-- **Ayar ekranı:** `UpdatesScreen()` çağrılır. İzin kartını, uygulama listesini, tek tek veya hepsini güncellemeyi ve indirme ilerlemesini kendisi gösterir.
-- **Sesli komut** ("uygulamaları güncelle"): `checkAndInstallAll(context)` çağrılır ve dönen cümle seslendirilir. Örnek dönüşler:
-  - "Tüm uygulamalar güncel."
-  - "Lamba 1.2.1 ve magiCube 1.5.0 kuruldu."
-  - "sTV-remote onayını bekliyor."
-  - "Güncellemeleri kontrol edemedim: internete bağlanılamadı."
-  - Asistanın kendisi de güncellenecekse cümle "…asistan 0.2 sürümüne güncelleniyor, birazdan yeniden başlayacağım." diye biter ve kurulum 6 saniye sonra başlar.
-  - Sesli komut yalnızca kurulu uygulamaları günceller, yeni uygulama kurmaz.
-- Yeni bir uygulama takip etmek için `UpdateApps.all` listesine bir satır, `<queries>`'e bir `<package>` ve `apps.json`'a bir giriş ekle.
+## Usage
+- **Apps tab:** shows each app, installs missing ones, updates installed ones and shows download progress.
+- **Voice command** ("uygulamaları güncelle", "update the apps"): calls `checkAndInstallAll(context)` and reads the returned sentence aloud. It only updates installed apps; it does not install new ones. If the assistant itself is being updated, it says so and the install starts 6 seconds later.
+- To track a new app, add a line to `UpdateApps.all` and a `<package>` to `<queries>`.
 
-## Onay davranışı (Android kuralları)
-- Asistanın ilk kez yüklediği ya da ilk kez güncellediği her uygulamada Android **bir kere** onay ister. Bunun iki nedeni var: uygulamayı daha önce My Files veya Obtainium kurmuş olabilir, ayrıca kullanıcı "Bilinmeyen uygulamaları yükle" iznini bir kez vermelidir.
-- Bundan sonra asistan o uygulamanın kayıtlı yükleyicisi olur. Android 12+'da `setRequireUserAction(USER_ACTION_NOT_REQUIRED)` sayesinde güncellemeler **onaysız** kurulur. Asistanın kendi güncellemesi de onaysızdır.
-- Onay ekranı, asistan ön plandaysa doğrudan açılır. Arka plandan, örneğin sesli komutla, Android aktivite başlatmayı engelleyebilir. O durumda sonuç "onayını bekliyor" olur ve 5 dakika sonra beklemeyi bırakır.
-- Bir uygulamayı Obtainium ve asistan aynı anda yönetmemeli. Hangisi son kurduysa sessiz güncelleme yalnızca onun için çalışır; diğerinde her seferinde onay çıkar. Ekran bunu "Yükleyici: …" satırı ve bir uyarıyla gösteriyor.
-
-## Doğrulama durumu
-- Kod ayrı bir kopyada `:app:compileDebugKotlin` ile derlendi.
-- Manifest girdileri eklenmeden ve gerçek bir sürüm yayınlanmadan cihazda denenmedi.
+## Confirmation behavior (Android rules)
+- For each app the assistant installs or updates for the first time, Android asks for confirmation **once**: the app may have been installed by another installer before, and the user must allow "Install unknown apps" once.
+- After that, the assistant is the app's installer of record. On Android 12+, `setRequireUserAction(USER_ACTION_NOT_REQUIRED)` lets updates install **without confirmation**, including the assistant's own updates.
+- The confirmation screen opens directly when the assistant is in the foreground. From the background (for example after a voice command) Android may block it; the result is then "waiting for confirmation" and it stops waiting after 5 minutes.
+- An app should not be managed by two updaters at once (for example Obtainium and the assistant). Silent updates only work for whichever installed it last; the other gets a confirmation every time.
