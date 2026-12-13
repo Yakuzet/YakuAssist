@@ -22,7 +22,7 @@ Contract: [docs/assist-contract-v1.md](docs/assist-contract-v1.md).
 | Speech recognition | The phone's own on-device recognizer (Android `createOnDeviceSpeechRecognizer` with the Turkish language pack). Audio never leaves the phone. Falls back to the small Vosk Turkish model if the phone has none. | [voice/DeviceRecognizer.kt](app/src/main/java/com/yaku/assist/voice/DeviceRecognizer.kt), [voice/Listener.kt](app/src/main/java/com/yaku/assist/voice/Listener.kt) |
 | Custom commands | The user's own shortcuts, e.g. "ışık tam açık" → "beyaz modu aç". They match even when phrased a little differently. Settings → Custom commands. | [nlu/Shortcuts.kt](app/src/main/java/com/yaku/assist/nlu/Shortcuts.kt) |
 | Backup | Settings of the assistant and the apps (custom commands, alarms, lamp network, TV pairing) are written automatically to Downloads/YakuAssist/YakuAssist-yedek.json. On a new phone: Apps → Restore from backup. The file contains connection keys, so do not share it. | [backup/](app/src/main/java/com/yaku/assist/backup/) |
-| Language model | Gemma 4 E2B, running on the phone with Google's LiteRT-LM. When the rules cannot understand a sentence ("karartsana", "a soft fade between red and blue"), it turns it into the apps' commands and asks a question if unsure. It can only choose commands the apps declared. | [brain/](app/src/main/java/com/yaku/assist/brain/) |
+| Language model | Gemma 4 (E2B or E4B), running on the phone with Google's LiteRT-LM. When the rules cannot understand a sentence ("karartsana", "a soft fade between red and blue"), it turns it into the apps' commands and asks a question if unsure. It can only choose commands the apps declared. | [brain/](app/src/main/java/com/yaku/assist/brain/) |
 | Command parsing | Rule-based: verb + target + parameter. Fuzzy matching, Turkish suffixes and consonant softening are handled. One sentence can contain several commands. | [nlu/Parser.kt](app/src/main/java/com/yaku/assist/nlu/Parser.kt) |
 | Language data | Conjunctions, filler words, verb synonyms, common recognition errors | [assets/lexicon.json](app/src/main/assets/lexicon.json) |
 | Actions | Commands from the apps ([ProviderSkill](app/src/main/java/com/yaku/assist/actions/ProviderSkill.kt)) and the assistant's own commands ([AssistantSkill](app/src/main/java/com/yaku/assist/actions/AssistantSkill.kt)). All implement the common `Action` interface. | [actions/](app/src/main/java/com/yaku/assist/actions/) |
@@ -43,7 +43,7 @@ Voice and commands never leave the phone. The only place the app connects to the
    adb install -r --user 0 app\build\outputs\apk\debug\app-debug.apk
    ```
 3. **Turkish speech recognition:** add Turkish as a phone language once so the on-device recognizer downloads its Turkish pack. Without it, download `vosk-model-small-tr-0.3.zip` (~35 MB) from [alphacephei.com/vosk/models](https://alphacephei.com/vosk/models) and pick it under **Speech model** in the app.
-4. **Language model (optional, recommended):** [gemma-4-E2B-it.litertlm](https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm) (2.6 GB, Apache 2.0). Download it on the phone and pick it under **Language model**, or copy it from a computer:
+4. **Language model (optional, recommended):** download one of the Gemma models below (see [Models](#models)), then pick it under **Language model**, or copy it from a computer:
    ```powershell
    adb push gemma-4-E2B-it.litertlm /sdcard/Android/data/com.yaku.assist/files/models/
    ```
@@ -53,6 +53,18 @@ Voice and commands never leave the phone. The only place the app connects to the
 8. Tap the orb to start, and grant the microphone and notification permissions.
 
 After the phone restarts, the assistant needs to be started from the app once. Android 14 and later does not allow a service that uses the microphone to start by itself at boot.
+
+## Models
+
+Everything runs on the phone. These files are downloaded once; after that no internet connection is needed.
+
+| Model | Used for | Size | Download |
+|---|---|---|---|
+| Gemma 4 E2B (LiteRT-LM) | Language model, fast (answers in about 1–4 s on a Galaxy Z Fold 6) | 2.6 GB | [gemma-4-E2B-it.litertlm](https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm) · [model page](https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm) |
+| Gemma 4 E4B (LiteRT-LM) | Language model, smarter but much slower (about 20–30 s per answer on the same phone) | 3.7 GB | [gemma-4-E4B-it.litertlm](https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/main/gemma-4-E4B-it.litertlm) · [model page](https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm) |
+| Vosk small Turkish | Wake word, and speech recognition if the phone has no on-device Turkish recognizer | 35 MB | [vosk-model-small-tr-0.3.zip](https://alphacephei.com/vosk/models/vosk-model-small-tr-0.3.zip) · [all Vosk models](https://alphacephei.com/vosk/models) |
+
+The Gemma models are released under the Apache 2.0 license.
 
 ## Adding commands
 
