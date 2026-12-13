@@ -123,7 +123,7 @@ object Updater {
         is SecurityException -> "uygulamanın internet izni yok"
         is UnknownHostException -> "internete bağlanılamadı"
         is IOException -> if (e.message?.endsWith("404") == true)
-            "GitHub'da ${UpdateApps.REPO} deposu bulunamadı ya da henüz hiç sürüm yayınlanmadı. Sürümler bilgisayardan yayınlanınca burada görünür"
+            "GitHub'da uygulamaların depoları bulunamadı ya da henüz hiç sürüm yayınlanmadı"
             else e.message ?: "bağlantı hatası"
         else -> e.message ?: e.javaClass.simpleName
     }

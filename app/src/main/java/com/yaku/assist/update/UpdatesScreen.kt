@@ -90,7 +90,7 @@ fun UpdatesScreen(modifier: Modifier = Modifier) {
     ) {
         Text("Uygulamalar", fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = Yaku.Text)
         Text(
-            "Asistanın kontrol ettiği uygulamalar. Kurulu olmayanları buradan indirip kurabilir, kurulu olanları güncelleyebilirsin. Kaynak: github.com/${UpdateApps.REPO}",
+            "Asistanın kontrol ettiği uygulamalar. Kurulu olmayanları buradan indirip kurabilir, kurulu olanları güncelleyebilirsin. Her uygulama kendi GitHub deposundan (github.com/Yakuzet) indirilir.",
             fontSize = 13.sp, lineHeight = 18.sp, color = Yaku.Dim,
         )
 

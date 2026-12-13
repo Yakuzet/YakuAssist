@@ -9,8 +9,8 @@ Güncelleyicinin kodu yalnızca `app/src/main/java/com/yaku/assist/update/` alt�
 | `Updater.kt` | Dışarıya açık arayüz: `check`, `update`, `checkAndInstallAll` |
 | `UpdatesScreen.kt` | `@Composable fun UpdatesScreen(modifier)`: ayarlardan açılacak ekran |
 
-Kaynak, herkese açık `Yakuzet/apk-releases` deposudur. Yayınlama PC'den
-Yayınlama betiği (`apk-releases/release.ps1`) ile yapılır. Etiket biçimi `<id>-v<sürüm>`, APK adı `<id>-<sürüm>.apk`.
+Kaynak, her uygulamanın kendi herkese açık GitHub deposudur (Yakuzet/lamp-control, magicube, sTV-remote, YakuAssist). Yayınlama PC'den
+Yayınlama betiği (`apk-releases/release.ps1`) ile yapılır. Etiket biçimi `v<sürüm>`; sürümde bir `.apk` dosyası bulunur.
 
 ## ⚠️ Önce karar gerekiyor: INTERNET izni
 Manifestte şu an bilerek INTERNET izni yok ("ses verisi ve komutlar cihazdan çıkamaz").

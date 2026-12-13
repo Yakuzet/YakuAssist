@@ -30,7 +30,7 @@ Ses ve komutlar telefondan çıkmaz. Uygulamanın internete bağlandığı tek y
 
 ## Kurulum
 
-1. **Uygulamaların asistan destekli sürümlerini kurun:** Lamba, magiCube ve sTV-remote. Hazır APK'lar [Yakuzet/apk-releases](https://github.com/Yakuzet/apk-releases/releases) sayfasında; YakuAssist kurulduktan sonra **Uygulamalar** sekmesinden de indirilebilir.
+1. **Uygulamaların asistan destekli sürümlerini kurun:** Lamba, magiCube ve sTV-remote. Hazır APK'lar her uygulamanın kendi GitHub deposunun Releases sayfasında ([lamp-control](https://github.com/Yakuzet/lamp-control/releases), [magicube](https://github.com/Yakuzet/magicube/releases), [sTV-remote](https://github.com/Yakuzet/sTV-remote/releases)); YakuAssist kurulduktan sonra **Uygulamalar** sekmesinden de indirilebilir.
 2. **YakuAssist'i derleyip kurun.** Diğer uygulamalarla aynı anahtarla (`%USERPROFILE%\.android\debug.keystore`) imzalanmalı; Gradle bunu kendiliğinden yapar.
    ```powershell
    $env:JAVA_HOME='<JDK 17+ klasörü>'; .\gradlew.bat assembleDebug
@@ -92,7 +92,7 @@ $env:JAVA_HOME='<JDK 17+ klasörü>'; .\gradlew.bat testDebugUnitTest
 ## Bilinen sınırlar (konsept aşaması)
 
 - Sürekli dinleme pil tüketir. Vosk'un yalnızca uyandırma kelimesine bakan modu hafiftir ama sıfır değildir; gerçek tüketim telefonda ölçülmeli. İleride daha pil dostu bir uyandırma modeli (openWakeWord) eklenebilir.
-- Uygulamalar sekmesi `Yakuzet/apk-releases` deposundaki Release'leri okur.
+- Uygulamalar sekmesi her uygulamanın kendi deposundaki Release'leri okur.
 - whisper.cpp seçeneği henüz yok, şimdilik yalnızca Vosk var.
 
 ## Arayüz
