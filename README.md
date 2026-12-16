@@ -1,3 +1,5 @@
+<sub><sup><i>made by AI</i></sup></sub>
+
 # YakuAssist
 
 A Turkish voice assistant for Android that runs entirely on the phone (offline). When it hears the wake word, it listens to the command and passes it to the right app:
