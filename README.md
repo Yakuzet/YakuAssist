@@ -9,6 +9,16 @@ A Turkish voice assistant for Android that runs entirely on the phone (offline).
 
 <sub>⚠️ The app and the assistant currently understand and speak Turkish only. English is coming soon.</sub>
 
+## Demo
+
+<p align="center">
+  <a href="docs/media/demo.mp4"><img src="docs/media/demo.gif" width="300" alt="YakuAssist demo: setting alarms and asking for the time and date in Turkish"></a>
+</p>
+
+<p align="center"><sub>Setting alarms and asking for the time and date, using the built-in rules only (no language model). Commands are typed here; the wake word is set to "asistan". <a href="docs/media/demo.mp4">Full video (MP4, no sound)</a></sub></p>
+
+<p align="center">🎬 <a href="docs/media/intro.mp4"><b>Watch the intro video</b></a> (MP4, 21 s, in Turkish, with music)<br><sub>Music: "Happy Beats / Business Moves Vol. 1" by Sascha Ende, <a href="https://ende.app/en">ende.app</a>, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> (shortened, with sound effects added)</sub></p>
+
 The assistant does not control devices itself. Each app (Lamba, magiCube, sTV-remote…) opens a command entry point for the assistant and **declares what it can do**. Because of this:
 
 - When the assistant changes something, the app's own screen and widget show the correct state.
@@ -56,6 +66,12 @@ Voice and commands never leave the phone. The only place the app connects to the
 
 After the phone restarts, the assistant needs to be started from the app once. Android 14 and later does not allow a service that uses the microphone to start by itself at boot.
 
+The setup wizard walks through these steps on the first start:
+
+| Permissions | Wake word model | Turkish recognition | Language model (optional) |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/media/setup-permissions.png" width="200" alt="Setup wizard: microphone and notification permissions"> | <img src="docs/media/setup-wake-model.png" width="200" alt="Setup wizard: installing the Vosk Turkish model"> | <img src="docs/media/setup-recognizer.png" width="200" alt="Setup wizard: on-device Turkish recognizer status"> | <img src="docs/media/setup-language-model.png" width="200" alt="Setup wizard: choosing a Gemma model"> |
+
 ## Models
 
 Everything runs on the phone. These files are downloaded once; after that no internet connection is needed.
@@ -92,6 +108,14 @@ $env:JAVA_HOME='<JDK 17+ folder>'; .\gradlew.bat testDebugUnitTest
 - **Assistant:** the orb in the middle shows the assistant's state (waiting, listening, thinking, speaking, loading the model). Tapping it starts the assistant; while running, tapping it listens without the wake word. Below it are the words being spoken, the conversation bubbles and a text input.
 - **Apps:** installed and latest versions of the assistant and the apps, downloading missing apps, and backup.
 - **Settings:** name (the assistant addresses you by it), wake word, custom commands, which apps are installed, models, sounds, alarms, battery and a test area.
+
+| Waiting | Listening | Conversation |
+| :---: | :---: | :---: |
+| <img src="docs/media/home-idle.png" width="200" alt="Assistant tab waiting for the wake word"> | <img src="docs/media/home-listening.png" width="200" alt="Assistant tab listening for a command"> | <img src="docs/media/home-chat.png" width="200" alt="Assistant tab after setting two alarms"> |
+
+| Apps | Settings: alarms | "Gece" (night) theme |
+| :---: | :---: | :---: |
+| <img src="docs/media/apps.png" width="200" alt="Apps tab listing the companion apps"> | <img src="docs/media/settings-alarms.png" width="200" alt="Settings tab showing the saved alarms"> | <img src="docs/media/home-dark.png" width="200" alt="Assistant tab in the dark purple theme"> |
 
 ## Understanding order
 1. **Rules** (instant): the commands the apps declared, color names (`nlu/Colors.kt`), common phrases (`lexicon.json` → `valueSynonyms`: "loş", "karart" → dim).
