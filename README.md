@@ -1,4 +1,4 @@
-<sub><sup><i>made by AI</i></sup></sub>
+<sub><sup><i>made with AI</i></sup></sub>
 
 # YakuAssist
 
